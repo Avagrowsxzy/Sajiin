@@ -74,7 +74,7 @@ export class AuthController {
         res.status(400).json({
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Input tidak valid',
+            message: parsed.error.issues[0]?.message || 'Input tidak valid',
           },
         });
         return;
@@ -104,7 +104,7 @@ export class AuthController {
         res.status(400).json({
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Input tidak valid',
+            message: parsed.error.issues[0]?.message || 'Input tidak valid',
           },
         });
         return;
@@ -131,7 +131,7 @@ export class AuthController {
         res.status(400).json({
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Refresh token wajib diisi',
+            message: parsed.error.issues[0]?.message || 'Refresh token wajib diisi',
           },
         });
         return;
@@ -199,7 +199,7 @@ export class AuthController {
         res.status(400).json({
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Input tidak valid',
+            message: parsed.error.issues[0]?.message || 'Input tidak valid',
           },
         });
         return;
@@ -275,7 +275,7 @@ export class AuthController {
         res.status(400).json({
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Input tidak valid',
+            message: parsed.error.issues[0]?.message || 'Input tidak valid',
           },
         });
         return;
@@ -303,7 +303,7 @@ export class AuthController {
         res.status(400).json({
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Username wajib diisi',
+            message: parsed.error.issues[0]?.message || 'Username wajib diisi',
           },
         });
         return;
@@ -323,7 +323,7 @@ export class AuthController {
         res.status(400).json({
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Input tidak valid',
+            message: parsed.error.issues[0]?.message || 'Input tidak valid',
           },
         });
         return;

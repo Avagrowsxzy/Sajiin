@@ -69,7 +69,7 @@ export class UserController {
         res.status(400).json({
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Input tidak valid',
+            message: parsed.error.issues[0]?.message || 'Input tidak valid',
           },
         });
         return;

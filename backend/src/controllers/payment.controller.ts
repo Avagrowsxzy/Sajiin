@@ -39,7 +39,7 @@ export class PaymentController {
       const parsed = webhookSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({
-          error: { code: 'VALIDATION_ERROR', message: parsed.error.errors[0]?.message || 'Input webhook tidak valid' },
+          error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message || 'Input webhook tidak valid' },
         });
         return;
       }

@@ -12,9 +12,11 @@ import { notificationRoutes } from './routes/notification.routes.js';
 import { settingsRoutes } from './routes/settings.routes.js';
 import { apiRateLimiter } from './middleware/rate-limit.middleware.js';
 import { OrderService } from './services/order.service.js';
+import { BackupService } from './services/backup.service.js';
 
 const app = express();
 const orderService = new OrderService();
+const backupService = new BackupService();
 
 // Sembunyikan teknologi server (Finding L1).
 app.disable('x-powered-by');
@@ -201,6 +203,11 @@ async function startServer() {
       console.error('[AUTO_CANCEL_INTERVAL_ERROR]', err);
     });
   }, 30_000).unref();
+
+  // ponytail: scheduler in-process; replace with system cron/worker for multi-instance production.
+  setInterval(() => {
+    backupService.createAutomatic().catch((err) => console.error('[DATABASE_BACKUP_INTERVAL_ERROR]', err));
+  }, env.BACKUP_INTERVAL_HOURS * 60 * 60 * 1000).unref();
 }
 
 if (process.env.NODE_ENV !== 'test') {

@@ -6,9 +6,11 @@ import { AuthService } from '../services/auth.service.js';
 import { generateHumanFriendlyPassword } from '../utils/crypto.js';
 import { appPool } from '../config/database.js';
 import { auditEvents } from '../services/audit.service.js';
+import { BackupService } from '../services/backup.service.js';
 
 const adminService = new AdminService();
 const authService = new AuthService();
+const backupService = new BackupService();
 
 const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
@@ -44,7 +46,36 @@ const customerSchema = z.object({
   password: z.string().min(8).max(128).optional(),
 });
 
+const restoreBackupSchema = z.object({
+  confirmation: z.literal('PULIHKAN'),
+  mode: z.enum(['missing_only', 'full']).default('missing_only'),
+});
+
 export class AdminController {
+  async listBackups(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try { res.status(200).json({ data: await backupService.list() }); } catch (err) { next(err); }
+  }
+
+  async createBackup(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) { res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Otentikasi diperlukan' } }); return; }
+      res.status(201).json({ data: await backupService.create(req.user.userId, req.ip || null) });
+    } catch (err) { next(err); }
+  }
+
+  async restoreBackup(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) { res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Otentikasi diperlukan' } }); return; }
+      const parsed = restoreBackupSchema.safeParse(req.body);
+      if (!parsed.success) { res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Ketik PULIHKAN untuk mengonfirmasi recovery' } }); return; }
+      await backupService.restore(req.params.id, req.user.userId, req.ip || null, parsed.data.mode);
+      const message = parsed.data.mode === 'missing_only'
+        ? 'Tabel dan data yang hilang berhasil dipulihkan tanpa menimpa data baru'
+        : 'Seluruh database berhasil dipulihkan';
+      res.status(200).json({ data: { message, mode: parsed.data.mode } });
+    } catch (err) { next(err); }
+  }
+
   auditLogStream(req: Request, res: Response): void {
     res.status(200).set({
       'Content-Type': 'text/event-stream',
@@ -81,7 +112,7 @@ export class AdminController {
   async createCustomer(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const parsed = customerSchema.safeParse(req.body);
-      if (!parsed.success) { res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: parsed.error.errors[0]?.message || 'Input tidak valid' } }); return; }
+      if (!parsed.success) { res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message || 'Input tidak valid' } }); return; }
       const password = parsed.data.password || generateHumanFriendlyPassword();
       const result = await authService.register({ ...parsed.data, password, ipAddress: req.ip });
       res.status(201).json({ data: { user: result.user, temporary_password: password } });
@@ -114,7 +145,7 @@ export class AdminController {
         res.status(400).json({
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Parameter tidak valid',
+            message: parsed.error.issues[0]?.message || 'Parameter tidak valid',
           },
         });
         return;
@@ -158,7 +189,7 @@ export class AdminController {
         res.status(400).json({
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Input tidak valid',
+            message: parsed.error.issues[0]?.message || 'Input tidak valid',
           },
         });
         return;
@@ -213,7 +244,7 @@ export class AdminController {
         res.status(400).json({
           error: {
             code: 'VALIDATION_ERROR',
-            message: parsed.error.errors[0]?.message || 'Input tidak valid',
+            message: parsed.error.issues[0]?.message || 'Input tidak valid',
           },
         });
         return;

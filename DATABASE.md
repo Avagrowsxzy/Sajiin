@@ -2,6 +2,8 @@
 
 Tabel utama: `users`, `roles`, `refresh_tokens`, `menu_items`, `categories`, `carts`, `cart_items`, `orders`, `order_items`, `payments`, `audit_logs`, `notifications`, `system_settings`.
 
+`database_backups` hanya menyimpan metadata backup (ID, nama file internal, checksum, ukuran, status, waktu). File dump terenkripsi berada pada filesystem privat `BACKUP_DIR`, di luar database, repository, dan web root.
+
 `audit_logs` dan `audit_chain_head` dipertahankan untuk audit trail internal. Role aplikasi hanya `admin`, `kasir`, dan `user`; migrasi baru tidak boleh membuat role/akun `audit`.
 
 `app_rw` memiliki `SELECT, INSERT` pada `audit_logs`; trigger database tetap menolak `UPDATE` dan `DELETE`.

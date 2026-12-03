@@ -28,6 +28,7 @@ import { AdminOrderDetailPage } from './pages/admin/AdminOrderDetailPage';
 import { AdminPaymentsPage } from './pages/admin/AdminPaymentsPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminPaymentSettingsPage } from './pages/admin/AdminPaymentSettingsPage';
+import { AdminBackupPage } from './pages/admin/AdminBackupPage';
 
 import { KasirDashboardPage } from './pages/kasir/KasirDashboardPage';
 import { KasirCustomersPage } from './pages/kasir/KasirCustomersPage';
@@ -99,6 +100,7 @@ export function AppRoutes() {
         <Route path="customers" element={<KasirCustomersPage />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="settings/payment" element={<AdminPaymentSettingsPage />} />
+        <Route path="settings/backup" element={<AdminBackupPage />} />
         <Route path="logs" element={<Navigate to="/admin/dashboard" replace />} />
         <Route path="profile" element={<ProfilePage />} />
       </Route>

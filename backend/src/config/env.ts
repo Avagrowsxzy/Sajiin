@@ -48,6 +48,8 @@ const envSchema = z.object({
     .default('false')
     .transform((value) => ['true', '1', 'yes'].includes(value.toLowerCase())),
   DB_SSL_CA: z.string().optional(),
+  DB_MIGRATOR_USER: z.string().default('migrator'),
+  DB_MIGRATOR_PASSWORD: z.string().min(1, 'DB_MIGRATOR_PASSWORD is required'),
 
   // JWT
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
@@ -56,6 +58,9 @@ const envSchema = z.object({
 
   // Encryption
   FIELD_ENCRYPTION_KEY: z.string().min(32, 'FIELD_ENCRYPTION_KEY must be at least 32 characters'),
+  BACKUP_DIR: z.string().default('/home/avagrowsxzy/Documents/kbd/sajiin-backups'),
+  BACKUP_ENCRYPTION_KEY: z.string().min(32).optional(),
+  BACKUP_INTERVAL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
 
   // Server
   PORT: z.coerce.number().default(3000),
@@ -89,7 +94,7 @@ function loadEnv() {
   if (!result.success) {
     throw new Error(`Invalid environment variables: ${JSON.stringify(result.error.format())}`);
   }
-  return result.data;
+  return { ...result.data, BACKUP_ENCRYPTION_KEY: result.data.BACKUP_ENCRYPTION_KEY || result.data.FIELD_ENCRYPTION_KEY };
 }
 
 export const env = loadEnv();

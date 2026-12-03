@@ -4,6 +4,7 @@
 - User memakai bottom navigation: Menu, Keranjang, Pesanan, Profil.
 - Admin memakai sidebar: Dashboard, Menu & Kategori, Pengguna & Role.
 - Admin memiliki halaman Pengaturan Pembayaran untuk data rekening transfer; setiap perubahan masuk audit trail.
+- Admin memiliki halaman Backup & Recovery. Daftar hanya menampilkan metadata; dialog konfirmasi recovery menyediakan Mode Aman (`missing_only`, default, memulihkan tabel/data yang hilang tanpa menimpa data baru) dan Mode Rollback Penuh (`full`), serta wajib mengetik `PULIHKAN`.
 - Kasir memakai sidebar: Dashboard Operasional, Pesanan, Pembayaran, Pelanggan.
 - Katalog user: header pencarian, carousel makanan, bubble kategori, grid produk responsif.
 - Dashboard kasir hanya menampilkan pesanan hari berjalan berdasarkan WIB dan kartu antrian.

@@ -94,6 +94,11 @@ router.get('/dashboard/summary', requirePermission('order:read:all'), (req, res,
   adminController.getDashboardSummary(req, res, next)
 );
 
+// Backup database: file tetap privat di server; browser hanya menerima metadata.
+router.get('/backups', requirePermission('system:config'), (req, res, next) => adminController.listBackups(req, res, next));
+router.post('/backups', requirePermission('system:config'), (req, res, next) => adminController.createBackup(req, res, next));
+router.post('/backups/:id/restore', requirePermission('system:config'), (req, res, next) => adminController.restoreBackup(req, res, next));
+
 // ===== USER MANAGEMENT =====
 router.get('/users', requirePermission('user:read:all'), (req, res, next) =>
   adminController.getAllUsers(req, res, next)

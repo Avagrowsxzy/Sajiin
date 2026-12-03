@@ -16,3 +16,4 @@
 - [ ] Migrasi test agar tidak memakai library JWT/OTP eksternal.
 - [ ] Perbarui migrasi/grant database agar tidak membuat role `audit` atau user `audit_ro` baru.
 - [ ] Tambahkan test upload bukti dan validasi payment.
+- [x] Backup full database terenkripsi, metadata, checksum, recovery admin, dan audit trail (Modul IX).

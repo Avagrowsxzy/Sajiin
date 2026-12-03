@@ -21,7 +21,8 @@
     "reset:kasir-password": "npx ts-node --esm scripts/reset-kasir-password.ts",
     "migrate:phone-hashes": "npx ts-node --esm scripts/migrate-phone-hashes.ts",
     "backup:db": "bash ../scripts/backup-db.sh",
-    "restore:db": "bash ../scripts/restore-db.sh"
+    "restore:db": "bash ../scripts/restore-db.sh",
+    "recover:db": "bash ../scripts/recover-db.sh"
   },
   "keywords": [
     "foodorder",
@@ -32,7 +33,7 @@
   "dependencies": {
     "express": "^4.18.2",
     "mysql2": "^3.6.5",
-    "zod": "^3.22.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
@@ -47,5 +48,9 @@
     "ts-jest": "^29.1.1",
     "ts-node": "^10.9.2",
     "typescript": "^5.3.3"
+  },
+  "overrides": {
+    "body-parser": "^1.20.9",
+    "qs": "^6.17.1"
   }
 }

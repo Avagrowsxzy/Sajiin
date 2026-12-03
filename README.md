@@ -114,6 +114,19 @@ Browser -- HTTPS --> Vite frontend -- HTTP lokal --> Express backend
 Express backend -- SSL/TLS --> MariaDB
 ```
 
+## Backup dan recovery
+
+Admin membuka **Backup & Recovery** untuk membuat full backup terenkripsi dan memulihkan snapshot. Backup otomatis dibuat setiap `BACKUP_INTERVAL_HOURS` (default 24 jam) saat backend berjalan; backup manual tetap tersedia. Backup tidak disimpan di MySQL: file berada pada `BACKUP_DIR` (default `/home/avagrowsxzy/Documents/kbd/sajiin-backups`) dengan permission privat; tabel `database_backups` hanya menyimpan metadata dan checksum. Isi `BACKUP_ENCRYPTION_KEY` berbeda dari `FIELD_ENCRYPTION_KEY` pada produksi. Recovery memerlukan konfirmasi `PULIHKAN` dengan dua mode: mode default (`missing_only`) memulihkan tabel yang terhapus dan baris yang hilang tanpa menimpa data aktif terbaru, sedangkan rollback penuh (`full`) ditolak apabila database aktif memiliki data operasional lebih baru dari snapshot (dan membuat backup darurat terlebih dahulu jika lolos).
+
+Jika database hilang total sehingga backend tidak bisa berjalan, gunakan recovery mandiri di terminal server:
+
+```bash
+cd backend
+npm run recover:db -- /path/ke/backup.sql.enc
+```
+
+Perintah meminta password root DB untuk membuat ulang database dan mengimpor snapshot. Hanya backup baru yang dibuat setelah fitur ini diperbarui yang memuat `CREATE DATABASE`; buat snapshot manual baru sebelum menguji skenario `DROP DATABASE`.
+
 ## Akun development
 
 Jangan menyimpan password akun di repository. Akun admin dibuat oleh proses

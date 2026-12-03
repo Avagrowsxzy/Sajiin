@@ -11,6 +11,7 @@
 | Bukti transfer | upload milik sendiri | R/validasi | R |
 | User | profil sendiri | daftar pelanggan | CRUD/role |
 | Konfigurasi toko | - | - | U |
+| Backup & recovery database | - | - | C/R/restore (`system:config`) |
 | `audit_logs` | - | - | internal write melalui service |
 
 Baca katalog publik memakai permission `menu:read` (tanpa autentikasi). Baca katalog versi admin (yang memuat field internal seperti `created_by` dan item nonaktif) memakai permission khusus `menu:read:all` yang hanya dimiliki `admin`, sehingga role `user`/`kasir` tidak bisa membacanya lewat `/admin/menu`. Tulis katalog tetap `menu:write`/`category:write`.

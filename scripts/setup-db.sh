@@ -54,6 +54,7 @@ ADMIN_PASS=$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9!@#$%^&*' | head -c 16)
 JWT_SECRET=$(openssl rand -hex 32)
 FIELD_KEY=$(openssl rand -hex 32)
 WEBHOOK_SECRET=$(openssl rand -hex 32)
+BACKUP_KEY=$(openssl rand -hex 32)
 
 # 3. Eksekusi pembuatan basis data dan akun DB dengan akun root
 echo "[3/6] Membuat basis data 'foodorder' dan akun (migrator, app_rw, audit_ro)..."
@@ -122,6 +123,11 @@ JWT_REFRESH_EXPIRES=7d
 
 # === Enkripsi Kolom (AES-256-GCM) ===
 FIELD_ENCRYPTION_KEY=${FIELD_KEY}
+
+# === Backup & Recovery ===
+BACKUP_DIR=/home/avagrowsxzy/Documents/kbd/sajiin-backups
+BACKUP_ENCRYPTION_KEY=${BACKUP_KEY}
+BACKUP_INTERVAL_HOURS=24
 
 # === Server ===
 PORT=3000

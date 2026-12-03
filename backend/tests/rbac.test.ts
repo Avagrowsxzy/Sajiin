@@ -47,6 +47,13 @@ describe('RBAC & Authorization Matrix Tests', () => {
     expect(res.status).toBe(200);
   });
 
+  it('user tidak dapat melihat atau membuat backup database', async () => {
+    const list = await request(app).get('/api/v1/admin/backups').set('Authorization', `Bearer ${userToken}`);
+    expect(list.status).toBe(403);
+    const create = await request(app).post('/api/v1/admin/backups').set('Authorization', `Bearer ${userToken}`).send({});
+    expect(create.status).toBe(403);
+  });
+
   it('token invalid ditolak', async () => {
     const res = await request(app).get('/api/v1/me').set('Authorization', 'Bearer invalid');
     expect(res.status).toBe(401);
