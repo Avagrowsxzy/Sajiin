@@ -81,14 +81,14 @@ export function AdminBackupPage() {
     <Card>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Waktu</th><th>Ukuran</th><th>Status</th><th>Aksi</th></tr></thead>
+          <thead><tr><th scope="col">Waktu</th><th scope="col">Ukuran</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead>
           <tbody>
             {backups.map((backup) => (
               <tr key={backup.id}>
-                <td>{new Date(backup.created_at).toLocaleString('id-ID')}</td>
-                <td>{formatSize(backup.size_bytes)}</td>
-                <td>{backup.status}</td>
-                <td>
+                <td data-label="Waktu">{new Date(backup.created_at).toLocaleString('id-ID')}</td>
+                <td data-label="Ukuran">{formatSize(backup.size_bytes)}</td>
+                <td data-label="Status">{backup.status}</td>
+                <td data-label="Aksi">
                   <Button variant="secondary" disabled={busy || backup.status !== 'ready'} onClick={() => openRestoreModal(backup)}>
                     <ArchiveRestore size={16} /> Pulihkan
                   </Button>
@@ -128,7 +128,7 @@ export function AdminBackupPage() {
             Snapshot: <strong>{new Date(target.created_at).toLocaleString('id-ID')}</strong> ({formatSize(target.size_bytes)})
           </p>
 
-          <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: 10, border: '1px solid var(--border, #e5e7eb)', borderRadius: 8, cursor: 'pointer' }}>
+          <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: 10, border: '1px solid var(--border, var(--border))', borderRadius: 8, cursor: 'pointer' }}>
             <input type="radio" name="restore-mode" checked={mode === 'missing_only'} onChange={() => setMode('missing_only')} />
             <div>
               <strong>Mode Aman: Pulihkan Tabel &amp; Data yang Hilang (Default)</strong>
@@ -136,7 +136,7 @@ export function AdminBackupPage() {
             </div>
           </label>
 
-          <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: 10, border: '1px solid var(--border, #e5e7eb)', borderRadius: 8, cursor: 'pointer' }}>
+          <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: 10, border: '1px solid var(--border, var(--border))', borderRadius: 8, cursor: 'pointer' }}>
             <input type="radio" name="restore-mode" checked={mode === 'full'} onChange={() => setMode('full')} />
             <div>
               <strong>Mode Rollback Penuh: Pulihkan Total Database</strong>

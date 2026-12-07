@@ -75,7 +75,7 @@ describe('Order & Payment API Integration Tests', () => {
       const res = await request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${userAToken}`)
-        .send({});
+        .send({ payment_method: 'tunai' });
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('EMPTY_CART');
@@ -92,14 +92,12 @@ describe('Order & Payment API Integration Tests', () => {
       const res = await request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${userAToken}`)
-        .send({
-          notes: 'Tanpa pedas',
-        });
+        .send({ notes: 'Tanpa pedas', payment_method: 'tunai' });
 
       expect(res.status).toBe(201);
       expect(res.body.data.id).toBeDefined();
       expect(res.body.data.order_code).toContain('ORD-');
-      expect(res.body.data.status).toBe('pending');
+      expect(res.body.data.status).toBe('awaiting_confirmation');
       expect(res.body.data.total_amount).toBe(40000); // 2 x 20000
       expect(res.body.data.items.length).toBe(1);
       expect(res.body.data.items[0].unit_price).toBe(20000);
@@ -130,7 +128,7 @@ describe('Order & Payment API Integration Tests', () => {
       const res = await request(app)
         .post('/api/v1/orders')
         .set('Authorization', `Bearer ${userAToken}`)
-        .send({});
+        .send({ payment_method: 'tunai' });
 
       expect(res.status).toBe(409);
       expect(res.body.error.code).toBe('INSUFFICIENT_STOCK');
@@ -523,8 +521,8 @@ describe('Order & Payment API Integration Tests', () => {
     });
   });
 
-  describe('Pembatalan otomatis pesanan > 5 menit (Anti-Spam)', () => {
-    it('Membatalkan otomatis pesanan > 5 menit tanpa bukti transfer/konfirmasi & mengembalikan stok, namun tidak membatalkan transfer yang sudah unggah bukti', async () => {
+  describe('Pembatalan otomatis pesanan > 20 menit (Anti-Spam)', () => {
+    it('Membatalkan otomatis pesanan > 20 menit tanpa bukti transfer/konfirmasi & mengembalikan stok, namun tidak membatalkan transfer yang sudah unggah bukti', async () => {
       // Ambil stok awal menuItemId
       const [beforeStockRows] = await appPool.query<any[]>(
         'SELECT stock FROM menu_items WHERE id = ?',
@@ -565,9 +563,9 @@ describe('Order & Payment API Integration Tests', () => {
         });
       expect(proofRes.status).toBe(201);
 
-      // Mundurkan created_at kedua pesanan menjadi 6 menit yang lalu
+      // Mundurkan created_at kedua pesanan menjadi 21 menit yang lalu
       await appPool.query(
-        'UPDATE orders SET created_at = DATE_SUB(NOW(3), INTERVAL 6 MINUTE) WHERE id IN (?, ?)',
+        'UPDATE orders SET created_at = DATE_SUB(NOW(3), INTERVAL 21 MINUTE) WHERE id IN (?, ?)',
         [cashOrderId, transferOrderId]
       );
 
@@ -592,4 +590,5 @@ describe('Order & Payment API Integration Tests', () => {
       expect(Number(afterStockRows[0].stock)).toBe(initialStock - 1);
     });
   });
+
 });

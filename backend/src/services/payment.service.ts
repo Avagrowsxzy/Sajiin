@@ -22,7 +22,7 @@ export class PaymentService {
     await this.orderService.cancelExpiredOrders();
     const order = await this.orderRepo.findById(orderId, { userId, role: 'user' });
     if (!order) throw { status: 404, code: 'NOT_FOUND', message: 'Pesanan tidak ditemukan' };
-    if (order.status === 'cancelled') throw { status: 409, code: 'ORDER_EXPIRED', message: 'Pesanan telah dibatalkan karena melewati batas waktu 5 menit' };
+    if (order.status === 'cancelled') throw { status: 409, code: 'ORDER_EXPIRED', message: 'Pesanan telah dibatalkan karena melewati batas waktu 20 menit' };
     if (order.status !== 'awaiting_confirmation') throw { status: 409, code: 'INVALID_STATUS', message: 'Pesanan belum menunggu bukti transfer' };
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) throw { status: 400, code: 'INVALID_FILE', message: 'Bukti harus JPG, PNG, atau WebP' };
     const raw = proofData.replace(/^data:[^;]+;base64,/, '');
@@ -41,6 +41,7 @@ export class PaymentService {
 
     const payment = await this.paymentRepo.findByOrderId(orderId);
     if (!payment) throw { status: 404, code: 'NOT_FOUND', message: 'Data pembayaran tidak ditemukan' };
+    if (payment.method !== 'transfer') throw { status: 400, code: 'PROOF_NOT_ALLOWED', message: 'Bukti hanya dapat diunggah untuk pembayaran transfer' };
     const uploadDir = path.resolve(process.cwd(), 'uploads', 'proofs');
     await fs.mkdir(uploadDir, { recursive: true });
     const extension = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
@@ -106,7 +107,7 @@ export class PaymentService {
         order_id: orderId,
         amount: order.total_amount,
         method,
-      });
+      }, conn);
 
       await this.orderRepo.updateStatus(orderId, 'awaiting_confirmation', conn);
 
@@ -172,7 +173,7 @@ export class PaymentService {
         throw {
           status: 409,
           code: 'ORDER_EXPIRED',
-          message: 'Pesanan sudah kedaluwarsa karena melebihi batas waktu 5 menit tanpa bukti transfer/konfirmasi',
+          message: 'Pesanan sudah kedaluwarsa karena melebihi batas waktu 20 menit tanpa bukti transfer/konfirmasi',
         };
       }
 

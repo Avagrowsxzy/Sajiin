@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
 import { formatCurrency, formatDate } from '../../utils/format';
@@ -86,7 +86,7 @@ export function OrdersPage() {
       ) : (
         <Card>
           <div className="table-wrapper">
-            <table className="table">
+            <table className="table table--buyer-stack">
               <thead>
                 <tr>
                   <th>Kode Pesanan</th>
@@ -104,25 +104,21 @@ export function OrdersPage() {
                     : '-';
 
                   return (
-                    <tr
-                      key={order.id}
-                      onClick={() => navigate(`/orders/${order.id}`)}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <td>
+                    <tr key={order.id}>
+                      <td data-label="Kode Pesanan">
                         <strong>{order.order_code}</strong>
                       </td>
-                      <td style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+                      <td data-label="Tanggal" style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
                         {formatDate(order.created_at)}
                       </td>
-                      <td style={{ fontSize: '0.85rem', maxWidth: '300px' }}>
+                      <td data-label="Menu" style={{ fontSize: '0.85rem', maxWidth: '300px' }}>
                         {summaryItems.length > 50 ? summaryItems.slice(0, 50) + '...' : summaryItems}
                       </td>
-                      <td style={{ fontWeight: 600 }}>{formatCurrency(order.total_amount)}</td>
-                      <td>
+                      <td data-label="Total" style={{ fontWeight: 600 }}>{formatCurrency(order.total_amount)}</td>
+                      <td data-label="Status">
                         <Badge status={order.status} />
                       </td>
-                      <td>
+                      <td data-label="Aksi">
                         <button
                           className="btn btn-secondary inline-flex items-center gap-1"
                           style={{ padding: '4px 10px', fontSize: '0.8rem' }}

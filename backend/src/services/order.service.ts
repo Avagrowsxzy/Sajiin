@@ -18,7 +18,6 @@ const VALID_TRANSITIONS: Record<OrderStatus, { to: OrderStatus; by: string[] }[]
     { to: 'cancelled',             by: ['user', 'admin'] },
   ],
   awaiting_confirmation:[
-    { to: 'paid',      by: ['admin'] },
     { to: 'cancelled', by: ['user', 'admin'] },
   ],
   paid:                 [
@@ -62,6 +61,8 @@ export class OrderService {
       if (!cart.id || cart.items.length === 0) {
         throw { status: 400, code: 'EMPTY_CART', message: 'Keranjang kosong' };
       }
+
+      await conn.query('SELECT id FROM carts WHERE id = ? FOR UPDATE', [cart.id]);
 
       // 2. Kunci baris menu FOR UPDATE, cek ketersediaan & stok
       let totalAmount = 0;
@@ -158,7 +159,7 @@ export class OrderService {
           action: 'ORDER_CREATE',
           entity: 'orders',
           entity_id: orderId,
-           new_value: { order_code: orderCode, total_amount: totalAmount, item_count: orderItems.length, payment_method: input.payment_method || null },
+          new_value: { order_code: orderCode, total_amount: totalAmount, item_count: orderItems.length, payment_method: input.payment_method || null },
           ipAddress,
         },
         conn
@@ -179,8 +180,7 @@ export class OrderService {
   }
 
   /**
-   * Batalkan otomatis pesanan yang lewat 5 menit tanpa bukti transfer (untuk transfer)
-   * atau belum divalidasi kasir (untuk tunai / pending).
+   * Batalkan otomatis pesanan yang lewat 20 menit tanpa bukti transfer atau validasi kasir.
    */
   async cancelExpiredOrders(): Promise<number> {
     const [candidates] = await appPool.query<mysql.RowDataPacket[]>(
@@ -188,7 +188,7 @@ export class OrderService {
        FROM orders o
        LEFT JOIN payments p ON p.order_id = o.id
        WHERE o.status IN ('pending', 'awaiting_confirmation')
-         AND o.created_at <= DATE_SUB(NOW(3), INTERVAL 5 MINUTE)
+          AND o.created_at <= DATE_SUB(NOW(3), INTERVAL 20 MINUTE)
          AND (p.id IS NULL OR p.method <> 'transfer' OR p.proof_path IS NULL)`
     );
 
@@ -207,7 +207,7 @@ export class OrderService {
              LEFT JOIN payments p ON p.order_id = o.id
              WHERE o.id = ?
                AND o.status IN ('pending', 'awaiting_confirmation')
-               AND o.created_at <= DATE_SUB(NOW(3), INTERVAL 5 MINUTE)
+               AND o.created_at <= DATE_SUB(NOW(3), INTERVAL 20 MINUTE)
                AND (p.id IS NULL OR p.method <> 'transfer' OR p.proof_path IS NULL)
              FOR UPDATE`,
             [candidate.id]
@@ -242,7 +242,7 @@ export class OrderService {
               userId: expired.user_id,
               type: 'order',
               title: 'Pesanan Dibatalkan Otomatis',
-              message: `Pesanan ${expired.order_code} dibatalkan otomatis karena melewati batas waktu konfirmasi 5 menit.`,
+              message: `Pesanan ${expired.order_code} dibatalkan otomatis karena melewati batas waktu konfirmasi 20 menit.`,
               orderId: expired.id,
             },
             conn
@@ -255,7 +255,7 @@ export class OrderService {
               entity: 'orders',
               entity_id: expired.id,
               old_value: { status: expired.status },
-              new_value: { status: 'cancelled', reason: 'expired_5_minutes' },
+              new_value: { status: 'cancelled', reason: 'expired_20_minutes' },
             },
             conn
           );

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Sajiin</title>
+  <rect width="512" height="512" rx="145" fill="#1B1035"/>
+  <path d="M102.4 349.9 A153.6 153.6 0 0 1 409.6 349.9" fill="none" stroke="#FF5E7E" stroke-width="25.6" stroke-linecap="round"/>
+  <path d="M153.6 349.9 A102.4 102.4 0 0 1 358.4 349.9" fill="none" stroke="#FF9A5A" stroke-width="25.6" stroke-linecap="round"/>
+  <path d="M204.8 349.9 A51.2 51.2 0 0 1 307.2 349.9" fill="none" stroke="#FFD166" stroke-width="25.6" stroke-linecap="round"/>
+  <circle cx="256" cy="145.1" r="21.3" fill="#EDE7FF"/>
+  <path d="M68.3 409.6 H443.7" fill="none" stroke="#EDE7FF" stroke-width="21.3" stroke-linecap="round"/>
+</svg>

@@ -22,6 +22,7 @@ import { ProfilePage } from './pages/user/ProfilePage';
 
 // Admin Pages
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
+import { AdminLogsPage } from './pages/admin/AdminLogsPage';
 import { AdminMenuPage } from './pages/admin/AdminMenuPage';
 import { AdminOrdersPage } from './pages/admin/AdminOrdersPage';
 import { AdminOrderDetailPage } from './pages/admin/AdminOrderDetailPage';
@@ -101,7 +102,7 @@ export function AppRoutes() {
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="settings/payment" element={<AdminPaymentSettingsPage />} />
         <Route path="settings/backup" element={<AdminBackupPage />} />
-        <Route path="logs" element={<Navigate to="/admin/dashboard" replace />} />
+        <Route path="logs" element={<AdminLogsPage />} />
         <Route path="profile" element={<ProfilePage />} />
       </Route>
 

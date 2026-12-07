@@ -1,17 +1,26 @@
-import { ReactNode, useState, useEffect, useCallback } from 'react';
+import { ReactNode, useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import { apiClient } from '../../lib/api-client';
 import { useToast } from '../../hooks/useToast';
 import { formatCurrency, formatDate } from '../../utils/format';
-import { Card } from '../../components/Card';
-import { Button } from '../../components/Button';
 import { Badge } from '../../components/Badge';
-import { Spinner } from '../../components/Spinner';
 import { ErrorState } from '../../components/ErrorState';
 import { EmptyState } from '../../components/EmptyState';
-import type { DashboardSummary, Order, PaginatedResponse, Payment } from '../../types';
+import type { DashboardSummary, Order, OrderStatus, PaginatedResponse, Payment } from '../../types';
 import { SectionHeading } from '../../components/ui/SectionHeading';
-import { CheckCircle2, ClipboardList, Clock3, CircleOff, ExternalLink } from 'lucide-react';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { staggerContainer, staggerItem } from '../../lib/motion';
+import {
+  CheckCircle2,
+  ClipboardList,
+  Clock3,
+  CircleOff,
+  ExternalLink,
+  ArrowRight,
+  ImageIcon,
+  X,
+} from 'lucide-react';
 
 function getTodayRangeWib() {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -31,48 +40,105 @@ function getTodayRangeWib() {
   return { dateFrom: start, dateTo: `${nextValues.year}-${nextValues.month}-${nextValues.day} 00:00:00` };
 }
 
-interface StatCardProps {
-  label: string;
-  value: string | number;
-  icon: ReactNode;
-  color: string;
+/** "3 menit lalu" — dipakai di kartu antrian supaya kasir cepat menilai urgensi. */
+function relativeTime(iso: string) {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (Number.isNaN(diffMs)) return formatDate(iso);
+  const min = Math.floor(diffMs / 60000);
+  if (min < 1) return 'baru saja';
+  if (min < 60) return `${min} menit lalu`;
+  const hours = Math.floor(min / 60);
+  if (hours < 24) return `${hours} jam lalu`;
+  return formatDate(iso);
 }
 
-function StatCard({ label, value, icon, color }: StatCardProps) {
+/** Angka yang naik pelan saat pertama kali muncul (count-up ringan). */
+function CountUp({ value }: { value: number }) {
+  const reduceMotion = useReducedMotion();
+  const [display, setDisplay] = useState(reduceMotion ? value : 0);
+  const fromRef = useRef(0);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      setDisplay(value);
+      fromRef.current = value;
+      return;
+    }
+    const from = fromRef.current;
+    const duration = 620;
+    const start = performance.now();
+    let frame = 0;
+
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(from + (value - from) * eased));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+      else fromRef.current = value;
+    };
+
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value, reduceMotion]);
+
+  return <>{display}</>;
+}
+
+type StatTone = 'blue' | 'amber' | 'red';
+
+const STAT_TONES: Record<StatTone, { bg: string; ink: string }> = {
+  blue: { bg: 'rgba(28, 126, 214, 0.12)', ink: '#1c7ed6' },
+  amber: { bg: 'rgba(240, 140, 0, 0.14)', ink: '#b35c00' },
+  red: { bg: 'rgba(224, 49, 49, 0.12)', ink: '#c92a2a' },
+};
+
+interface StatCardProps {
+  label: string;
+  value: number;
+  icon: ReactNode;
+  tone: StatTone;
+  hint?: string;
+}
+
+function StatCard({ label, value, icon, tone, hint }: StatCardProps) {
+  const { bg, ink } = STAT_TONES[tone];
   return (
-    <Card style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-      <div
-        style={{
-          width: '48px',
-          height: '48px',
-          borderRadius: 'var(--radius)',
-          background: color,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: '1.5rem',
-          flexShrink: 0,
-        }}
-      >
+    <motion.article className="ksr-stat" variants={staggerItem}>
+      <div className="ksr-stat-icon" style={{ background: bg, color: ink }} aria-hidden="true">
         {icon}
       </div>
-      <div>
-        <div style={{ fontSize: '0.8rem', color: 'var(--muted)', fontWeight: 500 }}>{label}</div>
-        <div style={{ fontSize: '1.5rem', fontWeight: 700, lineHeight: 1.2 }}>{value}</div>
+      <div className="ksr-stat-body">
+        <span className="ksr-stat-label">{label}</span>
+        <span className="ksr-stat-value">
+          <CountUp value={value} />
+        </span>
+        {hint && <span className="ksr-stat-hint">{hint}</span>}
       </div>
-    </Card>
+    </motion.article>
   );
 }
+
+const STATUS_ORDER: OrderStatus[] = [
+  'pending',
+  'awaiting_confirmation',
+  'paid',
+  'preparing',
+  'ready',
+  'completed',
+  'cancelled',
+];
 
 export function KasirDashboardPage() {
   const navigate = useNavigate();
   const toast = useToast();
+  const reduceMotion = useReducedMotion();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(null);
   const [proofUrl, setProofUrl] = useState<string | null>(null);
+  const [lastSync, setLastSync] = useState<Date | null>(null);
 
   const fetchDashboard = useCallback(async (silent = false) => {
     try {
@@ -100,6 +166,7 @@ export function KasirDashboardPage() {
         payment_id: paymentByOrder.get(order.id)?.id,
         proof_path: paymentByOrder.get(order.id)?.proof_path,
       })));
+      setLastSync(new Date());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat dashboard kasir');
     } finally {
@@ -141,161 +208,256 @@ export function KasirDashboardPage() {
     };
   }, [fetchDashboard]);
 
-  if (loading) return <Spinner center size="lg" />;
+  useEffect(() => {
+    if (!proofUrl) return;
+    return () => URL.revokeObjectURL(proofUrl);
+  }, [proofUrl]);
+
+  useEffect(() => {
+    if (!proofUrl) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setProofUrl(null);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [proofUrl]);
+
+  if (loading) {
+    return (
+      <div className="ksr-dashboard" aria-busy="true" aria-label="Memuat dashboard kasir">
+        <SectionHeading
+          eyebrow="OPERASIONAL"
+          title="Dashboard Kasir"
+          description="Memuat antrian pesanan hari ini."
+        />
+        <Skeleton variant="stat" count={3} />
+        <Skeleton variant="card" />
+        <Skeleton variant="queue" count={3} />
+      </div>
+    );
+  }
   if (error || !summary) return <ErrorState message={error || 'Data tidak tersedia'} retry={fetchDashboard} />;
 
+  const awaiting = summary.orders_by_status.awaiting_confirmation;
+
   return (
-    <div>
-      <SectionHeading eyebrow="OPERASIONAL" title="Dashboard Kasir" description="Pantau antrian pesanan dan kesiapan takeaway tanpa membuka data omzet." />
+    <div className="ksr-dashboard">
+      <SectionHeading
+        eyebrow="OPERASIONAL"
+        title="Dashboard Kasir"
+        description="Pantau antrian pesanan dan kesiapan takeaway tanpa membuka data omzet."
+        action={
+          <span
+            className="ksr-live-status"
+            title={
+              lastSync
+                ? `Sinkron terakhir ${lastSync.toLocaleTimeString('id-ID', { hour12: false })}`
+                : undefined
+            }
+          >
+            <span className="ksr-live-dot" aria-hidden="true" />
+            Diperbarui otomatis
+          </span>
+        }
+      />
 
-      {/* 3 Kartu Statistik Operasional (tanpa omzet) */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '16px',
-          marginBottom: '24px',
-        }}
+      {awaiting > 0 && (
+        <motion.div
+          className="ksr-alert"
+          role="status"
+          initial={reduceMotion ? false : { opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3 }}
+        >
+          <Clock3 size={18} aria-hidden="true" />
+          <span>
+            <strong>{awaiting} pembayaran</strong> menunggu konfirmasi kasir.
+          </span>
+          <button type="button" onClick={() => navigate('/kasir/orders')}>
+            Tinjau <ArrowRight size={14} aria-hidden="true" />
+          </button>
+        </motion.div>
+      )}
+
+      <motion.div
+        className="ksr-stat-grid"
+        variants={staggerContainer(0.07)}
+        initial={reduceMotion ? false : 'hidden'}
+        animate="show"
       >
-        <StatCard label="Total Pesanan" value={summary.total_orders} icon={<ClipboardList size={24} />} color="rgba(28, 126, 214, 0.12)" />
-        <StatCard label="Pesanan Menunggu" value={summary.pending_orders} icon={<Clock3 size={24} />} color="rgba(240, 140, 0, 0.12)" />
-        <StatCard label="Menu Habis" value={summary.out_of_stock_menu} icon={<CircleOff size={24} />} color="rgba(224, 49, 49, 0.12)" />
-      </div>
+        <StatCard
+          label="Total Pesanan"
+          value={summary.total_orders}
+          icon={<ClipboardList size={24} />}
+          tone="blue"
+          hint="Pesanan hari ini"
+        />
+        <StatCard
+          label="Pesanan Menunggu"
+          value={summary.pending_orders}
+          icon={<Clock3 size={24} />}
+          tone="amber"
+          hint="Perlu diproses"
+        />
+        <StatCard
+          label="Menu Habis"
+          value={summary.out_of_stock_menu}
+          icon={<CircleOff size={24} />}
+          tone="red"
+          hint="Tandai ketersediaan"
+        />
+      </motion.div>
 
-      {/* Breakdown Status */}
-      <Card style={{ marginBottom: '24px' }}>
-        <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '12px' }}>Pesanan per Status</h2>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-          {Object.entries(summary.orders_by_status).map(([status, count]) => (
-            <div
-              key={status}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 14px',
-                background: 'var(--bg)',
-                borderRadius: 'var(--radius)',
-              }}
-            >
-              <Badge status={status} />
-              <strong>{count}</strong>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      {/* Pesanan terbaru dalam kartu operasional */}
-      <Card>
-        <div className="flex justify-between items-center mb-2">
+      <section className="ksr-panel ksr-status-panel" aria-labelledby="status-summary-title">
+        <header className="ksr-panel-head">
           <div>
-            <h2 style={{ fontSize: '1.1rem', fontWeight: 600 }}>Antrian Pesanan</h2>
-            <p style={{ color: 'var(--muted)', fontSize: '0.8rem', margin: '3px 0 0' }}>
-              Pesanan terbaru yang perlu dipantau atau diproses.
-            </p>
+            <h2 id="status-summary-title">Alur Pesanan</h2>
+            <span className="ksr-panel-sub">Ringkasan seluruh pesanan hari ini.</span>
           </div>
-        </div>
+          <button type="button" className="ksr-link-button" onClick={() => navigate('/kasir/orders')}>
+            Buka pesanan <ArrowRight size={14} aria-hidden="true" />
+          </button>
+        </header>
+        <motion.div
+          className="ksr-status-chips"
+          variants={staggerContainer(0.045)}
+          initial={reduceMotion ? false : 'hidden'}
+          animate="show"
+        >
+          {STATUS_ORDER.map((status) => {
+            const count = summary.orders_by_status[status] ?? 0;
+            return (
+              <motion.div
+                key={status}
+                className={`ksr-status-chip${count === 0 ? ' is-empty' : ''}`}
+                variants={staggerItem}
+              >
+                <Badge status={status} />
+                <strong className="ksr-chip-count">{count}</strong>
+              </motion.div>
+            );
+          })}
+        </motion.div>
+      </section>
+
+      <section className="ksr-panel ksr-queue-panel" aria-labelledby="order-queue-title">
+        <header className="ksr-panel-head">
+          <div>
+            <h2 id="order-queue-title">Antrian Pesanan</h2>
+            <span className="ksr-panel-sub">Pesanan terbaru yang perlu dipantau atau diproses.</span>
+          </div>
+          <button type="button" className="ksr-link-button" onClick={() => navigate('/kasir/orders')}>
+            Semua pesanan <ArrowRight size={14} aria-hidden="true" />
+          </button>
+        </header>
 
         {recentOrders.length === 0 ? (
           <EmptyState title="Belum Ada Pesanan" description="Pesanan akan muncul di sini setelah ada pelanggan melakukan checkout." />
         ) : (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-              gap: '14px',
-            }}
+          <motion.div
+            className="ksr-queue-grid"
+            variants={staggerContainer(0.05)}
+            initial={reduceMotion ? false : 'hidden'}
+            animate="show"
           >
-            {recentOrders.map((order) => (
-              <article
-                key={order.id}
-                onClick={() => navigate(`/kasir/orders/${order.id}`)}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '12px',
-                  padding: '16px',
-                  border: '1px solid color-mix(in srgb, var(--accent) 16%, var(--border))',
-                  borderRadius: 'var(--radius)',
-                  background: 'color-mix(in srgb, var(--accent) 4%, var(--surface))',
-                  cursor: 'pointer',
-                  transition: 'transform 160ms ease, box-shadow 160ms ease',
-                }}
-              >
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <strong>{order.order_code}</strong>
-                    <div style={{ color: 'var(--muted)', fontSize: '0.75rem', marginTop: '3px' }}>
-                      {formatDate(order.created_at)}
+            {recentOrders.map((order) => {
+              const needsAction = order.status === 'awaiting_confirmation';
+              const paymentProof = order as Order & { payment_id?: string; proof_path?: string };
+              return (
+                <motion.article
+                  key={order.id}
+                  className={`ksr-queue-card${needsAction ? ' needs-action' : ''}`}
+                  variants={staggerItem}
+                  layout
+                  whileHover={reduceMotion ? undefined : { y: -3 }}
+                >
+                  {needsAction && <span className="ksr-action-label">Perlu tindakan</span>}
+                  <div className="ksr-queue-top">
+                    <div>
+                      <strong className="ksr-order-code">{order.order_code}</strong>
+                      <span className="ksr-order-time">{relativeTime(order.created_at)}</span>
+                    </div>
+                    <Badge status={order.status} />
+                  </div>
+
+                  <div className="ksr-queue-customer">
+                    <span className="ksr-customer-avatar" aria-hidden="true">
+                      {(order.user_name || '?').charAt(0).toUpperCase()}
+                    </span>
+                    <div>
+                      <strong>{order.user_name}</strong>
+                      <span className="ksr-customer-handle">@{order.user_username}</span>
                     </div>
                   </div>
-                  <Badge status={order.status} />
-                </div>
 
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{order.user_name}</div>
-                  <div style={{ color: 'var(--muted)', fontSize: '0.75rem' }}>@{order.user_username}</div>
-                </div>
+                  <p className="ksr-queue-items">
+                    {order.items?.length
+                      ? order.items.map((item) => `${item.quantity}× ${item.menu_name}`).join(', ')
+                      : 'Rincian item tidak tersedia'}
+                  </p>
 
-                <div style={{ minHeight: '42px', color: 'var(--muted)', fontSize: '0.8rem' }}>
-                  {order.items?.length
-                    ? order.items.map((item) => `${item.quantity}x ${item.menu_name}`).join(', ')
-                    : 'Rincian item tidak tersedia'}
-                </div>
+                  <div className="ksr-queue-foot">
+                    <strong className="ksr-queue-total">{formatCurrency(order.total_amount)}</strong>
+                    <button
+                      type="button"
+                      className="ksr-queue-detail"
+                      onClick={() => navigate(`/kasir/orders/${order.id}`)}
+                    >
+                      Lihat detail <ExternalLink size={13} aria-hidden="true" />
+                    </button>
+                  </div>
 
-                <div className="flex justify-between items-center" style={{ borderTop: '1px solid var(--border)', paddingTop: '10px' }}>
-                  <strong style={{ color: 'var(--accent)' }}>{formatCurrency(order.total_amount)}</strong>
-                  <span className="inline-flex items-center gap-1" style={{ color: 'var(--muted)', fontSize: '0.75rem' }}>
-                    Detail <ExternalLink size={13} />
-                  </span>
-                </div>
-
-                {order.status === 'awaiting_confirmation' && (
-                  <>
-                    {(order as Order & { payment_id?: string; proof_path?: string }).proof_path && (
+                  {needsAction && (
+                    <div className="ksr-queue-actions">
+                      {paymentProof.proof_path && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary ksr-action-btn"
+                          onClick={() => {
+                            const paymentId = paymentProof.payment_id;
+                            if (paymentId) handleViewProof(paymentId);
+                          }}
+                        >
+                          <ImageIcon size={15} aria-hidden="true" /> Bukti Transfer
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="btn btn-secondary"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          const paymentId = (order as Order & { payment_id?: string }).payment_id;
-                          if (paymentId) handleViewProof(paymentId);
-                        }}
-                        style={{ width: '100%', padding: '8px 12px', fontSize: '0.8rem' }}
+                        className="btn btn-primary ksr-action-btn ksr-action-confirm"
+                        onClick={() => handleConfirmPayment(order.id)}
+                        disabled={confirmingOrderId === order.id}
                       >
-                        Lihat Bukti Transfer
+                        <CheckCircle2 size={15} aria-hidden="true" />
+                        {confirmingOrderId === order.id ? 'Mengonfirmasi…' : 'Konfirmasi Pembayaran'}
                       </button>
-                    )}
-                  </>
-                )}
-                {order.status === 'awaiting_confirmation' && (
-                  <button
-                    type="button"
-                    className="btn btn-primary inline-flex items-center justify-center gap-1"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      handleConfirmPayment(order.id);
-                    }}
-                    disabled={confirmingOrderId === order.id}
-                    style={{ width: '100%', padding: '9px 12px', fontSize: '0.8rem' }}
-                  >
-                    <CheckCircle2 size={15} />
-                    {confirmingOrderId === order.id ? 'Mengonfirmasi...' : 'Konfirmasi Pembayaran'}
-                  </button>
-                )}
-              </article>
-            ))}
-          </div>
+                    </div>
+                  )}
+                </motion.article>
+              );
+            })}
+          </motion.div>
         )}
-        {proofUrl && (
-          <div className="modal-overlay" onClick={() => setProofUrl(null)}>
-            <div className="modal" onClick={(event) => event.stopPropagation()}>
-              <img src={proofUrl} alt="Bukti transfer" style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} />
-              <Button type="button" variant="secondary" onClick={() => setProofUrl(null)}>Tutup</Button>
-            </div>
-          </div>
-        )}
-      </Card>
+      </section>
+
+      {proofUrl && (
+        <div className="ksr-proof-overlay" onClick={() => setProofUrl(null)} role="presentation">
+          <motion.div
+            className="ksr-proof-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Bukti transfer"
+            onClick={(event) => event.stopPropagation()}
+            initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.22 }}
+          >
+            <button type="button" className="ksr-proof-close" onClick={() => setProofUrl(null)} aria-label="Tutup">
+              <X size={18} aria-hidden="true" />
+            </button>
+            <img src={proofUrl} alt="Bukti transfer pelanggan" />
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 }

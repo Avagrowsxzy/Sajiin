@@ -137,66 +137,6 @@ export function generateRandomToken(bytes: number = 32): string {
   return crypto.randomBytes(bytes).toString('hex');
 }
 
-const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-
-export function base32Encode(input: Buffer): string {
-  let bits = 0;
-  let value = 0;
-  let output = '';
-  for (const byte of input) {
-    value = (value << 8) | byte;
-    bits += 8;
-    while (bits >= 5) {
-      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
-      bits -= 5;
-    }
-  }
-  if (bits > 0) output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
-  return output;
-}
-
-function base32Decode(input: string): Buffer {
-  let bits = 0;
-  let value = 0;
-  const output: number[] = [];
-  for (const char of input.toUpperCase().replace(/=+$/, '')) {
-    const index = BASE32_ALPHABET.indexOf(char);
-    if (index < 0) throw new Error('Invalid base32 secret');
-    value = (value << 5) | index;
-    bits += 5;
-    if (bits >= 8) {
-      output.push((value >>> (bits - 8)) & 255);
-      bits -= 8;
-    }
-  }
-  return Buffer.from(output);
-}
-
-export function verifyTotp(secret: string, code: string, window = 1): boolean {
-  const key = base32Decode(secret);
-  const normalized = code.replace(/\D/g, '');
-  const now = Math.floor(Date.now() / 1000 / 30);
-  for (let offset = -window; offset <= window; offset += 1) {
-    const counter = Buffer.alloc(8);
-    counter.writeBigInt64BE(BigInt(now + offset));
-    const digest = crypto.createHmac('sha1', key).update(counter).digest();
-    const position = digest[digest.length - 1] & 15;
-    const value = (digest.readUInt32BE(position) & 0x7fffffff) % 1000000;
-    if (value.toString().padStart(6, '0') === normalized) return true;
-  }
-  return false;
-}
-
-export function generateTotp(secret: string, timestamp = Date.now()): string {
-  const key = base32Decode(secret);
-  const counter = Buffer.alloc(8);
-  counter.writeBigInt64BE(BigInt(Math.floor(timestamp / 1000 / 30)));
-  const digest = crypto.createHmac('sha1', key).update(counter).digest();
-  const position = digest[digest.length - 1] & 15;
-  const value = (digest.readUInt32BE(position) & 0x7fffffff) % 1000000;
-  return value.toString().padStart(6, '0');
-}
-
 function base64Url(value: string | Buffer): string {
   return Buffer.from(value).toString('base64url');
 }
@@ -213,7 +153,11 @@ export function verifyToken<T>(token: string, secret: string): T {
   if (parts.length !== 3) throw new Error('Invalid token');
   const [header, payload, signature] = parts;
   const expected = crypto.createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
-  if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) throw new Error('Invalid signature');
+  const actualSignature = Buffer.from(signature);
+  const expectedSignature = Buffer.from(expected);
+  if (actualSignature.length !== expectedSignature.length || !crypto.timingSafeEqual(actualSignature, expectedSignature)) {
+    throw new Error('Invalid signature');
+  }
   const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as T & { exp?: number };
   if (decoded.exp && decoded.exp <= Math.floor(Date.now() / 1000)) {
     const error = new Error('Token expired');
@@ -264,4 +208,3 @@ export function generateHumanFriendlyPassword(): string {
   const sym = FRIENDLY_SYMBOLS[crypto.randomInt(0, FRIENDLY_SYMBOLS.length)];
   return `${word}${num}${sym}`;
 }
-

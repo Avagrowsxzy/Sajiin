@@ -7,7 +7,6 @@ Autentikasi menggunakan `username` dan password. Username harus unik; email tida
 - `POST /auth/login` — menerima `portal: customer|staff` (opsional, default `customer`). Server menolak dengan `403 PORTAL_MISMATCH` bila role akun tidak cocok: akun Kasir/Admin hanya boleh lewat portal `staff`, akun pelanggan hanya lewat portal `customer`. Pengecekan dilakukan setelah password valid agar tidak membocorkan tipe akun. Saat akun terkunci atau lockout per (IP + username), respons tetap generik `401 INVALID_CREDENTIALS` agar status akun tidak dapat dienumerasi; detail kunci (`423 ACCOUNT_LOCKED`) hanya muncul setelah password benar.
 - `POST /auth/refresh`
 - `POST /auth/logout`
-- `POST /auth/mfa/setup`
 - `POST /auth/mfa/confirm`
 - `POST /auth/mfa/verify`
 - `POST /auth/password/forgot/check` — menerima `portal: customer|staff` (default `customer`). Mengembalikan **hanya** `{ min_password_length }` (customer=8, staff=15), diturunkan dari portal yang dipilih klien, bukan dari data akun. Respons tidak pernah membocorkan keberadaan akun, role, atau status PIN (anti-enumerasi, Finding N4). Validasi sesungguhnya (akun ada, aktif, punya PIN, kredensial benar) terjadi di `forgot/reset`.
@@ -23,7 +22,7 @@ Login dilindungi lockout berlapis: **per-akun lintas IP** dan **per kombinasi IP
 - `GET /menu`, `GET /categories`
 - `GET /me/cart`, `PUT /me/cart/items/:menuItemId`, `DELETE /me/cart` — `PUT` menerima `quantity` bilangan bulat 0–999; di luar rentang itu ditolak `400 INVALID_QUANTITY` (mencegah overflow integer, Finding N8).
 - `POST /orders`, `GET /orders`, `GET /orders/:id`
-- `POST /orders` menerima `payment_method: transfer|tunai` untuk membuat order dan payment bersamaan.
+- `POST /orders` menerima `payment_method: transfer|tunai` (opsional) untuk membuat order dan payment bersamaan bila dipilih. Transfer wajib disertai bukti sebelum validasi kasir. Order tanpa bukti/validasi kedaluwarsa setelah 20 menit.
 - `POST /orders/:id/payment`
 - `POST /payments/orders/:id/proof` (user, payload base64 image allowlist)
 - `GET /settings/payment` mengembalikan instruksi dan rekening bank transfer.
@@ -39,6 +38,7 @@ Login dilindungi lockout berlapis: **per-akun lintas IP** dan **per kombinasi IP
 - `GET /admin/audit/logs` (admin, read-only audit trail internal)
 - `GET /admin/orders`, `GET /admin/orders/:id`
 - `PATCH /admin/orders/:id/status`
+- Status `paid` hanya dapat dicapai melalui `PATCH /admin/orders/:id/confirm-payment`; perubahan status umum tidak menerima transisi tersebut.
 - `PATCH /admin/orders/:id/confirm-payment`
 - `GET /admin/payments`
 - `POST /admin/payments/:id/refund`

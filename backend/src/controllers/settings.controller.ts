@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { SettingsRepository } from '../repositories/settings.repository.js';
 import { writeAudit } from '../services/audit.service.js';
+import { appPool } from '../config/database.js';
 
 const settingsRepo = new SettingsRepository();
 
@@ -62,23 +63,38 @@ export class SettingsController {
         return;
       }
 
-       const previous = {
-         payment_instructions: await settingsRepo.get('payment_instructions'),
-         bank_name: await settingsRepo.get('payment_bank_name'),
-         account_number: await settingsRepo.get('payment_account_number'),
-         account_name: await settingsRepo.get('payment_account_name'),
-       };
-
-       await settingsRepo.set('payment_instructions', parsed.data.payment_instructions);
-       await settingsRepo.set('payment_bank_name', parsed.data.bank_name);
-       await settingsRepo.set('payment_account_number', parsed.data.account_number);
-       await settingsRepo.set('payment_account_name', parsed.data.account_name);
+      const conn = await appPool.getConnection();
+      let previous: Record<string, string | null>;
+      try {
+        await conn.beginTransaction();
+        const [rows] = await conn.query<import('mysql2').RowDataPacket[]>(
+          'SELECT `key`, `value` FROM system_settings WHERE `key` IN (?, ?, ?, ?) FOR UPDATE',
+          ['payment_instructions', 'payment_bank_name', 'payment_account_number', 'payment_account_name']
+        );
+        previous = Object.fromEntries(rows.map((row) => [String(row.key), String(row.value)]));
+        previous = {
+          payment_instructions: previous.payment_instructions ?? null,
+          bank_name: previous.payment_bank_name ?? null,
+          account_number: previous.payment_account_number ?? null,
+          account_name: previous.payment_account_name ?? null,
+        };
+        await settingsRepo.set('payment_instructions', parsed.data.payment_instructions, conn);
+        await settingsRepo.set('payment_bank_name', parsed.data.bank_name, conn);
+        await settingsRepo.set('payment_account_number', parsed.data.account_number, conn);
+        await settingsRepo.set('payment_account_name', parsed.data.account_name, conn);
+        await conn.commit();
+      } catch (err) {
+        await conn.rollback();
+        throw err;
+      } finally {
+        conn.release();
+      }
 
       await writeAudit({
         actorId: req.user.userId,
         action: 'SYSTEM_CONFIG_CHANGE',
         entity: 'system_settings',
-        entity_id: 'payment_instructions',
+        entity_id: 'payment_settings',
          old_value: { ...previous, account_number: maskAccount(previous.account_number) },
          new_value: {
            ...parsed.data,

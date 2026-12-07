@@ -5,7 +5,7 @@ interface ErrorStateProps {
 
 export function ErrorState({ message, retry }: ErrorStateProps) {
   return (
-    <div className="error-state">
+    <div className="error-state" role="alert">
       <h3>Terjadi Kesalahan</h3>
       <p>{message}</p>
       {retry && (

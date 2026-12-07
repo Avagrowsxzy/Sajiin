@@ -7,7 +7,6 @@ import { useToast } from '../../hooks/useToast';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
-import { Modal } from '../../components/Modal';
 import { PasswordStrengthMeter } from '../../components/PasswordStrengthMeter';
 import { SECURITY_QUESTIONS, type User } from '../../types';
 
@@ -34,13 +33,10 @@ export function ProfilePage() {
   const [passwordLoading, setPasswordLoading] = useState(false);
 
   // MFA Setup state
-  const [mfaData, setMfaData] = useState<{ secret: string; uri: string; qr_code_url?: string } | null>(null);
   const [currentMfaPin, setCurrentMfaPin] = useState('');
   const [mfaCode, setMfaCode] = useState('');
   const [securityAnswers, setSecurityAnswers] = useState<[string, string, string]>(['', '', '']);
-  const [mfaSetupLoading, setMfaSetupLoading] = useState(false);
   const [mfaConfirmLoading, setMfaConfirmLoading] = useState(false);
-  const [showMfaModal, setShowMfaModal] = useState(false);
 
   // Populate profile info
   useEffect(() => {
@@ -93,22 +89,6 @@ export function ProfilePage() {
     }
   };
 
-  // 3. Initiate MFA Setup
-  const handleStartMfaSetup = async () => {
-    try {
-      setMfaSetupLoading(true);
-      const res = await apiClient.post<{ data: { secret: string; uri: string; qr_code_url?: string } }>(
-        '/auth/mfa/setup'
-      );
-      setMfaData(res.data);
-      setShowMfaModal(true);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Gagal memulai setup MFA');
-    } finally {
-      setMfaSetupLoading(false);
-    }
-  };
-
   // 4. Confirm MFA Setup with Code + 3 Security Answers
   const handleConfirmMfa = async (e: FormEvent) => {
     e.preventDefault();
@@ -120,11 +100,9 @@ export function ProfilePage() {
         security_answers: user?.has_mfa ? undefined : securityAnswers,
       });
       await refreshUser();
-      setShowMfaModal(false);
       setCurrentMfaPin('');
       setMfaCode('');
       setSecurityAnswers(['', '', '']);
-      setMfaData(null);
       toast.success(
         user?.has_mfa
           ? 'PIN Keamanan & 3 Pertanyaan Pemulihan berhasil diperbarui!'
@@ -286,13 +264,17 @@ export function ProfilePage() {
               </div>
             </div>
 
-            <Button
-              variant="primary"
-              onClick={handleStartMfaSetup}
-              loading={mfaSetupLoading}
-            >
-              {user?.has_mfa ? 'Perbarui PIN & Jawaban Keamanan' : 'Atur PIN & Pertanyaan Keamanan Sekarang'}
-            </Button>
+            <p style={{ margin: '0 0 12px', color: 'var(--muted)' }}>
+              Atur PIN dari halaman ini. Untuk mengganti PIN, masukkan PIN saat ini.
+            </p>
+            <form onSubmit={handleConfirmMfa}>
+              {user?.has_mfa && <Input label="PIN Keamanan Saat Ini" type="password" maxLength={6} value={currentMfaPin} onChange={(e) => setCurrentMfaPin(e.target.value.replace(/\D/g, ''))} required />}
+              <Input label={user?.has_mfa ? 'PIN Keamanan Baru' : 'PIN Keamanan (6 Digit Angka)'} type="password" maxLength={6} value={mfaCode} onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ''))} required />
+              {!user?.has_mfa && SECURITY_QUESTIONS.map((question, idx) => (
+                <Input key={question} label={`${idx + 1}. ${question}`} value={securityAnswers[idx]} onChange={(e) => { const next: [string, string, string] = [...securityAnswers] as [string, string, string]; next[idx] = e.target.value; setSecurityAnswers(next); }} required />
+              ))}
+              <Button type="submit" variant="primary" loading={mfaConfirmLoading}>Simpan PIN</Button>
+            </form>
           </Card>
         </div>
       )}
@@ -313,93 +295,6 @@ export function ProfilePage() {
         </Button>
       </Card>
 
-      {/* MFA Setup Modal */}
-      {showMfaModal && mfaData && (
-        <Modal
-          isOpen={true}
-          onClose={() => {
-            setShowMfaModal(false);
-            setCurrentMfaPin('');
-            setMfaCode('');
-          }}
-          title={user?.has_mfa ? 'Perbarui PIN Keamanan & Pertanyaan Pemulihan' : 'Atur PIN Keamanan & 3 Pertanyaan Pemulihan'}
-          footer={null}
-        >
-          <form onSubmit={handleConfirmMfa}>
-            <p style={{ fontSize: '0.875rem', color: 'var(--muted)', marginBottom: '16px' }}>
-              {user?.has_mfa
-                ? 'Masukkan PIN saat ini, lalu buat PIN baru 6 digit.'
-                : 'Buat PIN 6 digit dan isi 3 pertanyaan di bawah ini. Jika Anda lupa password dan lupa PIN, 3 pertanyaan ini akan menjadi satu-satunya cara memulihkan akun Anda.'}
-            </p>
-
-            {user?.has_mfa && (
-              <Input
-                label="PIN Keamanan Saat Ini (6 Digit Angka)"
-                type="password"
-                placeholder="••••••"
-                maxLength={6}
-                value={currentMfaPin}
-                onChange={(e) => setCurrentMfaPin(e.target.value.replace(/\D/g, ''))}
-                required
-                autoFocus
-              />
-            )}
-
-            <Input
-              label={user?.has_mfa ? 'PIN Keamanan Baru (6 Digit Angka)' : 'PIN Keamanan (6 Digit Angka)'}
-              type="password"
-              placeholder="••••••"
-              maxLength={6}
-              value={mfaCode}
-              onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ''))}
-              required
-              autoFocus={!user?.has_mfa}
-            />
-
-            {!user?.has_mfa && SECURITY_QUESTIONS.map((question, idx) => (
-              <Input
-                key={question}
-                label={`${idx + 1}. ${question}`}
-                value={securityAnswers[idx]}
-                onChange={(e) => {
-                  const next: [string, string, string] = [...securityAnswers] as [string, string, string];
-                  next[idx] = e.target.value;
-                  setSecurityAnswers(next);
-                }}
-                placeholder="Jawaban yang hanya Anda ketahui"
-                required
-              />
-            ))}
-
-            <div className="flex justify-end gap-1 mt-2">
-              <Button
-                variant="secondary"
-                type="button"
-                onClick={() => {
-                  setShowMfaModal(false);
-                  setCurrentMfaPin('');
-                  setMfaCode('');
-                }}
-                disabled={mfaConfirmLoading}
-              >
-                Batal
-              </Button>
-              <Button
-                variant="primary"
-                type="submit"
-                loading={mfaConfirmLoading}
-                disabled={
-                  (Boolean(user?.has_mfa) && currentMfaPin.length !== 6) ||
-                  mfaCode.length !== 6 ||
-                  (!user?.has_mfa && securityAnswers.some((a) => a.trim().length < 2))
-                }
-              >
-                {user?.has_mfa ? 'Simpan Perubahan' : 'Konfirmasi & Aktifkan'}
-              </Button>
-            </div>
-          </form>
-        </Modal>
-      )}
     </div>
   );
 }

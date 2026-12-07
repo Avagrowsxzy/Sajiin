@@ -61,7 +61,7 @@ export function PasswordStrengthMeter({ password, minLength = 8 }: PasswordStren
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 10px', fontSize: '0.75rem' }}>
         {items.map((item) => (
-          <div key={item.text} style={{ color: item.ok ? '#15803d' : 'var(--muted)' }}>
+          <div key={item.text} style={{ color: item.ok ? 'var(--success)' : 'var(--muted)' }}>
             {item.ok ? '✓' : '○'} {item.text}
           </div>
         ))}

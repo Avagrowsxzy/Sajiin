@@ -29,7 +29,7 @@ const updateUserStatusSchema = z.object({
 });
 
 const updateUserRoleSchema = z.object({
-  role_id: z.number().int().min(1).max(4),
+  role_id: z.union([z.literal(1), z.literal(2), z.literal(4)]),
 });
 
 const fullNameSchema = z

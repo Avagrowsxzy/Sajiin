@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'framer-
 import { Link } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { Logo } from '../Logo';
 
 interface NavbarItem {
   name: string;
@@ -43,7 +44,9 @@ export function ResizableNavbar({ items, authActions, brand = 'Sajiin' }: Resiza
         transition={{ type: 'spring', stiffness: 240, damping: 30 }}
       >
         <Link className="sajiin-navbar-brand" to="/" onClick={() => setMobileOpen(false)}>
-          <span className="brand-mark">S</span>
+          <span className="brand-mark brand-mark-logo">
+            <Logo size={30} />
+          </span>
           <span>{brand}</span>
         </Link>
 

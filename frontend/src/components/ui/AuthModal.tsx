@@ -60,6 +60,18 @@ export function AuthModal({ isOpen, initialMode = 'login', onClose }: AuthModalP
     onClose();
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !loading) {
+        reset();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, loading, reset, onClose]);
+
   if (!isOpen) return null;
 
   return (
@@ -68,6 +80,9 @@ export function AuthModal({ isOpen, initialMode = 'login', onClose }: AuthModalP
         <motion.div
           className="auth-modal-card"
           ref={cardRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Masuk ke Sajiin"
           initial={{ opacity: 0, scale: 0.94, y: 18 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.94, y: 18 }}

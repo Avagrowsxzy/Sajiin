@@ -81,7 +81,7 @@ export function OrderDetailPage() {
     };
   }, [fetchOrderDetail]);
 
-  // Countdown 5 menit untuk pesanan yang belum dikonfirmasi / belum unggah bukti transfer
+  // Countdown 20 menit untuk pesanan yang belum dikonfirmasi / belum unggah bukti transfer
   const isSubjectToTimeout =
     !!order &&
     (order.status === 'pending' || order.status === 'awaiting_confirmation') &&
@@ -93,7 +93,7 @@ export function OrderDetailPage() {
       return;
     }
 
-    const expiresAt = new Date(order.created_at).getTime() + 5 * 60 * 1000;
+    const expiresAt = new Date(order.created_at).getTime() + 20 * 60 * 1000;
     const updateCountdown = () => {
       const diffSec = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
       setRemainingSeconds(diffSec);

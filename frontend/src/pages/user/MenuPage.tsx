@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { apiClient } from '../../lib/api-client';
 import { useCart } from '../../hooks/useCart';
 import { useAuth } from '../../hooks/useAuth';
@@ -13,6 +13,7 @@ import { ErrorState } from '../../components/ErrorState';
 import { Pagination } from '../../components/Pagination';
 import { Modal } from '../../components/Modal';
 import { FoodHeroCarousel } from '../../components/FoodHeroCarousel';
+import { ExpandingSearchDock } from '../../components/ui/ExpandingSearchDock';
 import type { MenuItem, Category, PaginatedResponse } from '../../types';
 
 export function MenuPage({ embedded = false }: { embedded?: boolean }) {
@@ -22,8 +23,8 @@ export function MenuPage({ embedded = false }: { embedded?: boolean }) {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
+  const [searchResetKey, setSearchResetKey] = useState(0);
 
   const [items, setItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,6 +37,7 @@ export function MenuPage({ embedded = false }: { embedded?: boolean }) {
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const [modalQuantity, setModalQuantity] = useState(1);
   const [addingId, setAddingId] = useState<string | null>(null);
+  const reduceMotion = useReducedMotion();
 
   // Fetch categories
   useEffect(() => {
@@ -78,11 +80,10 @@ export function MenuPage({ embedded = false }: { embedded?: boolean }) {
     fetchMenu();
   }, [fetchMenu]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSearch = useCallback((query: string) => {
     setPage(1);
-    setActiveQuery(searchQuery.trim());
-  };
+    setActiveQuery(query);
+  }, []);
 
   const handleCategorySelect = (categoryId: number | null) => {
     setSelectedCategory(categoryId);
@@ -113,31 +114,23 @@ export function MenuPage({ embedded = false }: { embedded?: boolean }) {
   };
 
   return (
-    <div id={embedded ? 'catalog' : undefined}>
+    <motion.div
+      className="buyer-menu-page"
+      initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.34 }}
+    >
       <header className="catalog-header">
-        <div>
-          <h1 className="page-title" style={{ marginBottom: '4px' }}>
-            Katalog Menu
-          </h1>
-          <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
-            Pilih makanan & minuman lezat siap saji
-          </p>
+        <div className="catalog-header-copy">
+          <h1 className="page-title">Katalog Menu</h1>
+          <p>Pilih makanan &amp; minuman lezat siap saji</p>
         </div>
 
-        {/* Search Bar */}
-        <form onSubmit={handleSearchSubmit} className="catalog-search">
-          <input
-            type="text"
-            className="form-input"
-            placeholder="Cari menu..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ margin: 0 }}
-          />
-          <Button type="submit" variant="secondary" style={{ padding: '8px 16px' }}>
-            Cari
-          </Button>
-        </form>
+        <ExpandingSearchDock
+          placeholder="Cari menu, makanan, atau minuman..."
+          onSearch={handleSearch}
+          resetKey={searchResetKey}
+        />
       </header>
 
       {user?.role_name === 'user' && !embedded && <FoodHeroCarousel />}
@@ -183,9 +176,10 @@ export function MenuPage({ embedded = false }: { embedded?: boolean }) {
               <Button
                 variant="secondary"
                 onClick={() => {
-                  setSearchQuery('');
                   setActiveQuery('');
                   setSelectedCategory(null);
+                  setPage(1);
+                  setSearchResetKey((prev) => prev + 1);
                 }}
               >
                 Reset Filter
@@ -195,34 +189,42 @@ export function MenuPage({ embedded = false }: { embedded?: boolean }) {
         />
       ) : (
         <>
-          <div className="grid-menu">
+          <motion.div className="grid-menu" layout>
+            <AnimatePresence mode="popLayout">
             {items.map((item, index) => (
               <motion.div
                 key={item.id}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(index * 0.04, 0.25), duration: 0.28 }}
+                layout
+                initial={reduceMotion ? false : { opacity: 0, y: 18, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={reduceMotion ? undefined : { opacity: 0, scale: 0.98 }}
+                transition={{ delay: reduceMotion ? 0 : Math.min(index * 0.035, 0.22), duration: 0.3 }}
               >
               <Card className="menu-card">
-                <div
-                  className="menu-card-img-wrapper"
+                <button
+                  type="button"
+                  className="menu-card-preview"
                   onClick={() => {
                     setSelectedItem(item);
                     setModalQuantity(1);
                   }}
-                  style={{ cursor: 'pointer' }}
+                  aria-label={`Lihat detail ${item.name}`}
                 >
-                  {item.image_url ? (
-                    <img src={item.image_url} alt={item.name} className="menu-card-img" />
-                  ) : (
-                    <div className="menu-placeholder-img">{item.name.charAt(0)}</div>
-                  )}
-                </div>
+                  <span className="menu-card-img-wrapper">
+                    {item.image_url ? (
+                      <img src={item.image_url} alt={item.name} className="menu-card-img" width="640" height="400" />
+                    ) : (
+                      <span className="menu-placeholder-img" aria-hidden="true">{item.name.charAt(0)}</span>
+                    )}
+                  </span>
+                </button>
 
                 <div className="menu-card-content">
                   <div className="flex justify-between items-center mb-1">
                     <span style={{ fontSize: '0.75rem', color: 'var(--muted)', fontWeight: 600 }}>
-                      {item.category_name}
+                      {(item.category_ids ?? [item.category_id]).map((categoryId) =>
+                        categories.find((category) => category.id === categoryId)?.name
+                      ).filter(Boolean).join(', ') || item.category_name}
                     </span>
                     <span
                       style={{
@@ -235,16 +237,16 @@ export function MenuPage({ embedded = false }: { embedded?: boolean }) {
                     </span>
                   </div>
 
-                  <h3
-                    className="menu-card-title"
+                  <button
+                    type="button"
+                    className="menu-card-title menu-card-title-button"
                     onClick={() => {
                       setSelectedItem(item);
                       setModalQuantity(1);
                     }}
-                    style={{ cursor: 'pointer' }}
                   >
                     {item.name}
-                  </h3>
+                  </button>
 
                   <p className="menu-card-desc">
                     {item.description ? item.description.slice(0, 75) + (item.description.length > 75 ? '...' : '') : ''}
@@ -257,16 +259,18 @@ export function MenuPage({ embedded = false }: { embedded?: boolean }) {
                       disabled={item.stock <= 0}
                       loading={addingId === item.id}
                       onClick={() => handleAddToCart(item, 1)}
-                      style={{ padding: '6px 14px', fontSize: '0.8rem' }}
+                      style={{ width: '40px', height: '40px', padding: 0, borderRadius: '50%', fontSize: '1.2rem', lineHeight: 1 }}
+                      aria-label={`Tambah ${item.name} ke keranjang`}
                     >
-                      + Tambah
+                      +
                     </Button>
                   </div>
                 </div>
               </Card>
               </motion.div>
             ))}
-          </div>
+            </AnimatePresence>
+          </motion.div>
 
           {totalPages > 1 && (
             <Pagination
@@ -323,6 +327,8 @@ export function MenuPage({ embedded = false }: { embedded?: boolean }) {
                 <img
                   src={selectedItem.image_url}
                   alt={selectedItem.name}
+                  width="640"
+                  height="400"
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
               ) : (
@@ -334,7 +340,9 @@ export function MenuPage({ embedded = false }: { embedded?: boolean }) {
 
             <div className="flex justify-between items-center mb-1">
               <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
-                Kategori: <strong>{selectedItem.category_name}</strong>
+                Kategori: <strong>{(selectedItem.category_ids ?? [selectedItem.category_id]).map((categoryId) =>
+                  categories.find((category) => category.id === categoryId)?.name
+                ).filter(Boolean).join(', ') || selectedItem.category_name}</strong>
               </span>
               <span
                 style={{
@@ -388,6 +396,6 @@ export function MenuPage({ embedded = false }: { embedded?: boolean }) {
           </div>
         </Modal>
       )}
-    </div>
+    </motion.div>
   );
 }

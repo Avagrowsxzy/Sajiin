@@ -4,6 +4,7 @@ import { AuthService } from '../services/auth.service.js';
 import { env } from '../config/env.js';
 import { verifyToken } from '../utils/crypto.js';
 import { TokenPayload } from '../middleware/auth.middleware.js';
+import crypto from 'node:crypto';
 
 const authService = new AuthService();
 
@@ -16,14 +17,6 @@ const loginSchema = z.object({
 const mfaVerifySchema = z.object({
   mfa_token: z.string().min(1, 'Token MFA wajib diisi'),
   code: z.string().length(6, 'Kode MFA harus 6 digit angka').regex(/^\d{6}$/, 'Kode harus berupa angka'),
-});
-
-const refreshSchema = z.object({
-  refresh_token: z.string().min(1, 'Refresh token wajib diisi'),
-});
-
-const logoutSchema = z.object({
-  refresh_token: z.string().min(1, 'Refresh token wajib diisi'),
 });
 
 const confirmMfaSchema = z.object({
@@ -66,6 +59,45 @@ const forgotResetSchema = z.object({
   portal: z.enum(['customer', 'staff']).default('customer'),
 });
 
+const REFRESH_COOKIE = 'sajiin_refresh';
+const CSRF_COOKIE = 'sajiin_csrf';
+
+function readCookie(req: Request, name: string): string | undefined {
+  return req.headers.cookie?.split(';').map((value) => value.trim().split('='))
+    .find(([key]) => key === name)?.slice(1).join('=');
+}
+
+function cookieOptions(req: Request, httpOnly: boolean, path = '/api/v1/auth') {
+  return { httpOnly, secure: req.secure, sameSite: 'strict' as const, path };
+}
+
+// ponytail: CSRF cookie pakai path "/" supaya bisa dibaca JS di halaman app (double-submit
+// butuh token terbaca). Refresh cookie tetap di-scope `/api/v1/auth` karena HttpOnly.
+const CSRF_COOKIE_PATH = '/';
+
+function setSessionCookies(req: Request, res: Response, refreshToken: string): void {
+  res.cookie(REFRESH_COOKIE, refreshToken, { ...cookieOptions(req, true), maxAge: 7 * 24 * 60 * 60 * 1000 });
+  res.cookie(CSRF_COOKIE, crypto.randomBytes(32).toString('base64url'), { ...cookieOptions(req, false, CSRF_COOKIE_PATH), maxAge: 7 * 24 * 60 * 60 * 1000 });
+}
+
+function clearSessionCookies(req: Request, res: Response): void {
+  res.clearCookie(REFRESH_COOKIE, cookieOptions(req, true));
+  res.clearCookie(CSRF_COOKIE, cookieOptions(req, false, CSRF_COOKIE_PATH));
+}
+
+function hasValidCsrfToken(req: Request): boolean {
+  const cookieToken = readCookie(req, CSRF_COOKIE);
+  const headerToken = req.get('x-csrf-token');
+  if (!cookieToken || !headerToken) return false;
+  const cookie = Buffer.from(cookieToken);
+  const header = Buffer.from(headerToken);
+  return cookie.length === header.length && crypto.timingSafeEqual(cookie, header);
+}
+
+function authResponse(tokens: { access_token: string; expires_in: number }) {
+  return { access_token: tokens.access_token, expires_in: tokens.expires_in };
+}
+
 export class AuthController {
   async login(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -89,8 +121,11 @@ export class AuthController {
         userAgent: req.get('user-agent'),
       });
 
+      if (result.tokens) {
+        setSessionCookies(req, res, result.tokens.refresh_token);
+      }
       res.status(200).json({
-        data: result,
+        data: result.tokens ? { ...result, tokens: authResponse(result.tokens) } : result,
       });
     } catch (err) {
       next(err);
@@ -116,9 +151,8 @@ export class AuthController {
         userAgent: req.get('user-agent'),
       });
 
-      res.status(200).json({
-        data: result,
-      });
+      setSessionCookies(req, res, result.tokens.refresh_token);
+      res.status(200).json({ data: { ...result, tokens: authResponse(result.tokens) } });
     } catch (err) {
       next(err);
     }
@@ -126,26 +160,21 @@ export class AuthController {
 
   async refresh(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const parsed = refreshSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({
-          error: {
-            code: 'VALIDATION_ERROR',
-            message: parsed.error.issues[0]?.message || 'Refresh token wajib diisi',
-          },
-        });
+      const refreshToken = readCookie(req, REFRESH_COOKIE);
+      if (!refreshToken || !hasValidCsrfToken(req)) {
+        clearSessionCookies(req, res);
+        res.status(403).json({ error: { code: 'INVALID_SESSION', message: 'Sesi tidak valid' } });
         return;
       }
 
       const tokens = await authService.refresh(
-        parsed.data.refresh_token,
+        refreshToken,
         req.ip,
         req.get('user-agent')
       );
 
-      res.status(200).json({
-        data: tokens,
-      });
+      setSessionCookies(req, res, tokens.refresh_token);
+      res.status(200).json({ data: authResponse(tokens) });
     } catch (err) {
       next(err);
     }
@@ -153,39 +182,18 @@ export class AuthController {
 
   async logout(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const parsed = logoutSchema.safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({
-          error: {
-            code: 'VALIDATION_ERROR',
-            message: 'Refresh token wajib diisi',
-          },
-        });
+      const refreshToken = readCookie(req, REFRESH_COOKIE);
+      if (!refreshToken || !hasValidCsrfToken(req)) {
+        clearSessionCookies(req, res);
+        res.status(403).json({ error: { code: 'INVALID_SESSION', message: 'Sesi tidak valid' } });
         return;
       }
 
-      await authService.logout(parsed.data.refresh_token, req.user?.userId, req.ip);
+      await authService.logout(refreshToken, req.user?.userId, req.ip);
+      clearSessionCookies(req, res);
 
       res.status(200).json({
         data: { message: 'Berhasil keluar' },
-      });
-    } catch (err) {
-      next(err);
-    }
-  }
-
-  async setupMfa(req: Request, res: Response, next: NextFunction): Promise<void> {
-    try {
-      if (!req.user) {
-        res.status(401).json({
-          error: { code: 'UNAUTHORIZED', message: 'Otentikasi diperlukan' },
-        });
-        return;
-      }
-
-      const result = await authService.setupMfa(req.user.userId);
-      res.status(200).json({
-        data: result,
       });
     } catch (err) {
       next(err);
@@ -253,8 +261,13 @@ export class AuthController {
         parsed.data.current_pin
       );
 
+      if (result.tokens) setSessionCookies(req, res, result.tokens.refresh_token);
       res.status(200).json({
-        data: { message: 'MFA berhasil diaktifkan', ...result },
+        data: {
+          message: 'MFA berhasil diaktifkan',
+          ...result,
+          ...(result.tokens ? { tokens: authResponse(result.tokens) } : {}),
+        },
       });
     } catch (err) {
       next(err);

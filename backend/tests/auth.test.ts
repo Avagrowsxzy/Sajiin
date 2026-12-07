@@ -4,6 +4,20 @@ import { appPool } from '../src/config/database.js';
 import { progressiveLockout } from '../src/services/progressive-lockout.service.js';
 import { AuthService } from '../src/services/auth.service.js';
 
+function cookieValue(response: request.Response, name: string): string | undefined {
+  const cookies = response.headers['set-cookie'];
+  const values = Array.isArray(cookies) ? cookies : cookies ? [cookies] : [];
+  return values.find((cookie: string) => cookie.startsWith(`${name}=`))
+    ?.split(';', 1)[0].slice(name.length + 1);
+}
+
+function session(response: request.Response) {
+  const refresh = cookieValue(response, 'sajiin_refresh');
+  const csrf = cookieValue(response, 'sajiin_csrf');
+  if (!refresh || !csrf) throw new Error('Session cookies tidak diterbitkan');
+  return { refresh, csrf, cookie: `sajiin_refresh=${refresh}; sajiin_csrf=${csrf}` };
+}
+
 describe('Auth API Integration Tests', () => {
   const testUsername = `test_user_${Date.now()}`;
   const testPassword = 'StrongPassword123!';
@@ -13,7 +27,7 @@ describe('Auth API Integration Tests', () => {
 
   // Finding N10: endpoint registrasi publik dihapus. Akun pelanggan kini hanya dibuat oleh
   // kasir/admin (lewat POST /admin/customers) atau, di dalam test, langsung lewat AuthService.register.
-  function createTestUser(overrides: { username: string; full_name?: string; password?: string; phone?: string | null }) {
+  function createTestUser(overrides: { username: string; full_name?: string; password?: string; phone?: string | null; role_id?: number }) {
     return authService.register({
       full_name: overrides.full_name ?? 'Test User',
       username: overrides.username,
@@ -44,7 +58,7 @@ describe('Auth API Integration Tests', () => {
       const result = await createTestUser({
         full_name: 'Budi Santoso',
         username: testUsername,
-        phone: '081234567890',
+        phone: `08${Date.now().toString().slice(-10)}`,
       });
 
       expect(result.user).toBeDefined();
@@ -112,9 +126,10 @@ describe('Auth API Integration Tests', () => {
       expect(res.status).toBe(200);
       expect(res.body.data.tokens).toBeDefined();
       expect(res.body.data.user.username).toBe(testUsername);
+      expect(res.body.data.tokens.refresh_token).toBeUndefined();
 
       accessToken = res.body.data.tokens.access_token;
-      refreshToken = res.body.data.tokens.refresh_token;
+      refreshToken = session(res).refresh;
     });
 
     it('harus mengunci akun setelah 5 kali gagal login (lockout 15 menit)', async () => {
@@ -219,22 +234,21 @@ describe('Auth API Integration Tests', () => {
     it('harus merotasi token: menerbitkan token baru dan mencabut token lama', async () => {
       const oldRefreshToken = refreshToken;
 
-      const res = await request(app).post('/api/v1/auth/refresh').send({
-        refresh_token: oldRefreshToken,
-      });
+      const login = await request(app).post('/api/v1/auth/login').send({ username: testUsername, password: testPassword });
+      const oldSession = session(login);
+      const res = await request(app).post('/api/v1/auth/refresh')
+        .set('Cookie', oldSession.cookie).set('X-CSRF-Token', oldSession.csrf);
 
       expect(res.status).toBe(200);
       expect(res.body.data.access_token).toBeDefined();
-      expect(res.body.data.refresh_token).toBeDefined();
-      expect(res.body.data.refresh_token).not.toBe(oldRefreshToken);
+      expect(res.body.data.refresh_token).toBeUndefined();
 
       accessToken = res.body.data.access_token;
-      refreshToken = res.body.data.refresh_token;
+      refreshToken = session(res).refresh;
 
       // Coba pakai lagi refresh token lama yang sudah dicabut -> harus ditolak 401
-      const replayRes = await request(app).post('/api/v1/auth/refresh').send({
-        refresh_token: oldRefreshToken,
-      });
+      const replayRes = await request(app).post('/api/v1/auth/refresh')
+        .set('Cookie', oldSession.cookie).set('X-CSRF-Token', oldSession.csrf);
       expect(replayRes.status).toBe(401);
       expect(replayRes.body.error.code).toBe('INVALID_REFRESH_TOKEN');
     });
@@ -247,9 +261,9 @@ describe('Auth API Integration Tests', () => {
       const rawRefresh = tokens.refresh_token;
 
       const results = await Promise.all(
-        Array.from({ length: 8 }, () =>
-          request(app).post('/api/v1/auth/refresh').send({ refresh_token: rawRefresh })
-        )
+        Array.from({ length: 8 }, () => request(app).post('/api/v1/auth/refresh')
+          .set('Cookie', `sajiin_refresh=${rawRefresh}; sajiin_csrf=test-csrf`)
+          .set('X-CSRF-Token', 'test-csrf'))
       );
 
       const successes = results.filter((r) => r.status === 200).length;
@@ -350,9 +364,9 @@ describe('Auth API Integration Tests', () => {
       expect(res.status).toBe(200);
 
       // Coba refresh token lama -> harus ditolak karena semua token dicabut saat ganti password
-      const refreshRes = await request(app).post('/api/v1/auth/refresh').send({
-        refresh_token: refreshToken,
-      });
+      const refreshRes = await request(app).post('/api/v1/auth/refresh')
+        .set('Cookie', `sajiin_refresh=${refreshToken}; sajiin_csrf=test-csrf`)
+        .set('X-CSRF-Token', 'test-csrf');
       expect(refreshRes.status).toBe(401);
 
       // Login dengan password baru harus berhasil
@@ -362,25 +376,25 @@ describe('Auth API Integration Tests', () => {
       });
       expect(loginRes.status).toBe(200);
       accessToken = loginRes.body.data.tokens.access_token;
-      refreshToken = loginRes.body.data.tokens.refresh_token;
+      refreshToken = session(loginRes).refresh;
     });
   });
 
   describe('POST /api/v1/auth/logout', () => {
     it('harus mencabut refresh token saat logout', async () => {
+      const login = await request(app).post('/api/v1/auth/login').send({ username: testUsername, password: 'BrandNewPassword123!' });
+      const activeSession = session(login);
       const res = await request(app)
         .post('/api/v1/auth/logout')
         .set('Authorization', `Bearer ${accessToken}`)
-        .send({
-          refresh_token: refreshToken,
-        });
+        .set('Cookie', activeSession.cookie)
+        .set('X-CSRF-Token', activeSession.csrf);
 
       expect(res.status).toBe(200);
 
       // Refresh dengan token yang dicabut harus gagal
-      const refreshRes = await request(app).post('/api/v1/auth/refresh').send({
-        refresh_token: refreshToken,
-      });
+      const refreshRes = await request(app).post('/api/v1/auth/refresh')
+        .set('Cookie', activeSession.cookie).set('X-CSRF-Token', activeSession.csrf);
       expect(refreshRes.status).toBe(401);
     });
   });
@@ -396,15 +410,11 @@ describe('Auth API Integration Tests', () => {
       expect(mfaAccessToken).toBeDefined();
     });
 
-    it('POST /auth/mfa/setup: harus membuat secret dan QR code', async () => {
+    it('endpoint setup TOTP lama tidak tersedia', async () => {
       const res = await request(app)
         .post('/api/v1/auth/mfa/setup')
         .set('Authorization', `Bearer ${mfaAccessToken}`);
-
-      expect(res.status).toBe(200);
-      expect(res.body.data.secret).toBeDefined();
-      expect(res.body.data.qr_code).toBeDefined();
-      expect(res.body.data.uri).toBe('');
+      expect(res.status).toBe(404);
     });
 
     it('POST /auth/mfa/confirm: harus mengaktifkan PIN keamanan 6 digit beserta 3 jawaban pertanyaan keamanan', async () => {
@@ -418,6 +428,7 @@ describe('Auth API Integration Tests', () => {
 
       expect(res.status).toBe(200);
     });
+
 
     it('POST /auth/login: setelah MFA aktif, login harus meminta verifikasi MFA (mfa_required)', async () => {
       const res = await request(app).post('/api/v1/auth/login').send({

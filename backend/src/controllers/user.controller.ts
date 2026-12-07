@@ -82,7 +82,7 @@ export class UserController {
 
       await writeAudit({
         actorId: req.user.userId,
-        action: 'USER_STATUS_CHANGE',
+        action: 'PROFILE_UPDATE',
         entity: 'users',
         entity_id: req.user.userId,
         new_value: parsed.data,

@@ -6,35 +6,20 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
 interface RequestOptions extends RequestInit {
   skipAuth?: boolean;
+  /** Jangan paksa muat-ulang ke /login saat refresh gagal (dipakai pemeriksaan sesi seperti /me). */
+  skipAuthRedirect?: boolean;
 }
 
 class ApiClient {
   private accessToken: string | null = null;
-  private refreshToken: string | null = null;
   private refreshPromise: Promise<boolean> | null = null;
 
-  constructor() {
-    // Load tokens from localStorage on init
-    this.loadTokens();
-  }
-
-  private loadTokens(): void {
-    this.accessToken = localStorage.getItem('access_token');
-    this.refreshToken = localStorage.getItem('refresh_token');
-  }
-
-  setTokens(accessToken: string, refreshToken: string): void {
+  setTokens(accessToken: string): void {
     this.accessToken = accessToken;
-    this.refreshToken = refreshToken;
-    localStorage.setItem('access_token', accessToken);
-    localStorage.setItem('refresh_token', refreshToken);
   }
 
   clearTokens(): void {
     this.accessToken = null;
-    this.refreshToken = null;
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
   }
 
   getAccessToken(): string | null {
@@ -46,10 +31,6 @@ class ApiClient {
   }
 
   private async refreshAccessToken(): Promise<boolean> {
-    if (!this.refreshToken) {
-      return false;
-    }
-
     // If refresh is already in progress, wait for it
     if (this.refreshPromise) {
       return this.refreshPromise;
@@ -61,8 +42,9 @@ class ApiClient {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            'X-CSRF-Token': this.getCsrfToken(),
           },
-          body: JSON.stringify({ refresh_token: this.refreshToken }),
+          credentials: 'include',
         });
 
         if (!response.ok) {
@@ -71,7 +53,7 @@ class ApiClient {
         }
 
         const data = await response.json();
-        this.setTokens(data.data.tokens.access_token, data.data.tokens.refresh_token);
+        this.setTokens(data.data.access_token);
         return true;
       } catch {
         this.clearTokens();
@@ -88,7 +70,7 @@ class ApiClient {
     endpoint: string,
     options: RequestOptions = {}
   ): Promise<T> {
-    const { skipAuth, ...fetchOptions } = options;
+    const { skipAuth, skipAuthRedirect, ...fetchOptions } = options;
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -99,14 +81,17 @@ class ApiClient {
     if (!skipAuth && this.accessToken) {
       headers['Authorization'] = `Bearer ${this.accessToken}`;
     }
+    if (endpoint === '/auth/logout') {
+      headers['X-CSRF-Token'] = this.getCsrfToken();
+    }
 
     let response = await fetch(`${API_BASE_URL}${endpoint}`, {
       ...fetchOptions,
       headers,
+      credentials: 'include',
     });
 
-    // If 401 and we have refresh token, try refreshing
-    if (response.status === 401 && !skipAuth && this.refreshToken) {
+    if (response.status === 401 && !skipAuth) {
       const refreshed = await this.refreshAccessToken();
       
       if (refreshed) {
@@ -115,10 +100,16 @@ class ApiClient {
         response = await fetch(`${API_BASE_URL}${endpoint}`, {
           ...fetchOptions,
           headers,
+          credentials: 'include',
         });
       } else {
-        // Refresh failed, redirect to login
-        window.location.href = '/login';
+        // Refresh gagal. Untuk pemeriksaan sesi (mis. /me saat bootstrap), jangan
+        // paksa muat-ulang: routing sudah menangani keadaan belum login, dan
+        // redirect paksa di sini membuat /login memuat ulang tanpa henti sehingga
+        // form login tak pernah bisa dipakai.
+        if (!skipAuthRedirect) {
+          window.location.href = '/login';
+        }
         throw new Error('Session expired');
       }
     }
@@ -179,7 +170,7 @@ class ApiClient {
       headers['Authorization'] = `Bearer ${this.accessToken}`;
     }
 
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, { headers });
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, { headers, credentials: 'include' });
 
     if (!response.ok) {
       let message = 'Gagal mengunduh file';
@@ -201,6 +192,20 @@ class ApiClient {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+  }
+
+  /**
+   * Penanda sesi: cookie CSRF (non-HttpOnly) ada bila sepasang cookie sesi pernah diset.
+   * Dipakai bootstrap untuk melewati percobaan refresh saat anonim (menghindari trafik
+   * dan 403 yang sia-sia).
+   */
+  hasSessionHint(): boolean {
+    return this.getCsrfToken() !== '';
+  }
+
+  private getCsrfToken(): string {
+    const prefix = 'sajiin_csrf=';
+    return document.cookie.split('; ').find((cookie) => cookie.startsWith(prefix))?.slice(prefix.length) || '';
   }
 }
 

@@ -97,7 +97,7 @@ export function CartPage() {
         <div>
           <Card>
             <div className="table-wrapper">
-              <table className="table">
+              <table className="table table--buyer-stack">
                 <thead>
                   <tr>
                     <th>Menu</th>
@@ -110,11 +110,11 @@ export function CartPage() {
                 <tbody>
                   {cart.items.map((item) => (
                     <motion.tr key={item.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }}>
-                      <td>
+                      <td data-label="Menu">
                         <strong>{item.menu_item_name}</strong>
                       </td>
-                      <td>{formatCurrency(item.menu_item_price)}</td>
-                      <td>
+                      <td data-label="Harga">{formatCurrency(item.menu_item_price)}</td>
+                      <td data-label="Jumlah">
                         <div className="qty-control">
                           <button
                             className="qty-btn"
@@ -143,8 +143,8 @@ export function CartPage() {
                           </button>
                         </div>
                       </td>
-                      <td style={{ fontWeight: 600 }}>{formatCurrency(item.subtotal)}</td>
-                      <td>
+                      <td data-label="Subtotal" style={{ fontWeight: 600 }}>{formatCurrency(item.subtotal)}</td>
+                      <td data-label="Aksi">
                         <button
                           onClick={() => handleRemoveItem(item.menu_item_id)}
                           className="btn btn-secondary"
@@ -164,7 +164,7 @@ export function CartPage() {
 
         {/* Order Summary & Checkout */}
         <div>
-          <Card>
+            <Card className="checkout-summary-card">
             <h2 style={{ fontSize: '1.2rem', marginBottom: '16px', fontWeight: 600 }}>
               Ringkasan Pesanan
             </h2>

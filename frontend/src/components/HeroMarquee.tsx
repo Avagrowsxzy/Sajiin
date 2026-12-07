@@ -1,63 +1,99 @@
-import { motion } from 'framer-motion';
-import { Link } from 'react-router-dom';
-import { ArrowDown } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { ArrowDown, Check, ClipboardCheck, Clock3, CookingPot, ShoppingBag } from 'lucide-react';
 
-interface HeroMarqueeProps {
-  images: string[];
-}
+const heroText = {
+  hidden: { opacity: 0, y: 22 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] as const } },
+};
 
-const fallbackImages = [
-  'https://images.unsplash.com/photo-1515003197210-e0cd71810b5f?auto=format&fit=crop&w=700&q=80',
-  'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=700&q=80',
-  'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=700&q=80',
-  'https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=700&q=80',
-  'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=700&q=80',
+const orderStages = [
+  { label: 'Pesanan masuk', detail: 'Diterima dapur Sajiin', time: '00:08', icon: ShoppingBag },
+  { label: 'Sedang dimasak', detail: 'Diracik hangat, penuh rasa', time: '02:16', icon: CookingPot },
+  { label: 'Siap diambil', detail: 'Pesananmu sudah siap', time: '04:32', icon: ClipboardCheck },
 ];
 
-export function HeroMarquee({ images }: HeroMarqueeProps) {
-  const sourceImages = images.length ? images : fallbackImages;
-  // One cycle must be wider than a desktop viewport; duplicate the exact cycle
-  // so -50% always lands on an identical frame without an empty gap.
-  const marqueeImages = Array.from({ length: 14 }, (_, index) => sourceImages[index % sourceImages.length]);
-  const loopImages = [...marqueeImages, ...marqueeImages];
+// Progres dihitung dari tahap aktif, supaya garis dan kartu tidak saling bertentangan.
+const progressFor = (index: number) => ((index + 0.5) / orderStages.length) * 100;
+
+const liveStatus = [
+  'Menunggu konfirmasi pesanan…',
+  'Dapur mulai mengolah pesananmu…',
+  'Pesanan siap, silakan diambil…',
+];
+
+export function HeroMarquee() {
+  const reduceMotion = useReducedMotion();
+  const [step, setStep] = useState(0);
+
+  // Siklus status pesanan berjalan terus: masuk -> dimasak -> siap -> ulang.
+  useEffect(() => {
+    if (reduceMotion) return;
+    const id = window.setInterval(() => setStep((prev) => (prev + 1) % orderStages.length), 2200);
+    return () => window.clearInterval(id);
+  }, [reduceMotion]);
+
+  const activeIndex = step;
 
   return (
     <section className="sajiin-hero">
-      <div className="sajiin-hero-glow sajiin-hero-glow-one" />
-      <div className="sajiin-hero-glow sajiin-hero-glow-two" />
+      <div className="sajiin-hero-glow sajiin-hero-glow-one" aria-hidden="true" />
+      <div className="sajiin-hero-glow sajiin-hero-glow-two" aria-hidden="true" />
       <motion.div
         className="sajiin-hero-copy"
-        initial={{ opacity: 0, y: 24 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.65, ease: 'easeOut' }}
+        variants={heroText}
+        initial={reduceMotion ? false : 'hidden'}
+        animate="show"
       >
-        <span className="home-eyebrow">PESAN. BAYAR. AMBIL.</span>
+        <span className="home-eyebrow"><span className="sajiin-live-dot" /> PESAN. BAYAR. AMBIL.</span>
         <h1>Rasa enak,<br /><em>tinggal ambil.</em></h1>
         <p>Pesan makanan favoritmu dari Sajiin. Kami siapkan, kamu datang saat sudah siap.</p>
         <div className="home-actions">
           <a href="#catalog" className="btn btn-primary home-primary-action inline-flex items-center gap-1.5">
             Lihat Daftar Menu <ArrowDown size={16} />
           </a>
-          <Link to="/login" className="btn btn-secondary">Masuk</Link>
         </div>
       </motion.div>
 
-      <div className="sajiin-marquee" aria-hidden="true">
-        <motion.div
-          className="sajiin-marquee-track"
-          animate={{ x: ['0%', '-50%'] }}
-          transition={{ duration: 32, ease: 'linear', repeat: Infinity }}
-        >
-          {loopImages.map((src, index) => (
-            <div className="sajiin-marquee-card" key={`${src}-${index}`}>
-              <img src={src} alt="" loading="lazy" />
-            </div>
-          ))}
-        </motion.div>
+      <div className="sajiin-order-demo" aria-label="Simulasi status pesanan Sajiin">
+        <div className="sajiin-demo-topline">
+          <span className="sajiin-demo-live"><i /> PESANAN #SJ-2048</span>
+          <span className="sajiin-demo-note">Dari pesan sampai siap diambil</span>
+        </div>
+
+        <div className="sajiin-demo-rail" aria-hidden="true">
+          <span className="sajiin-demo-rail-fill" style={{ width: `${progressFor(activeIndex)}%` }} />
+          <motion.span
+            className="sajiin-demo-rail-dot"
+            animate={{ left: `${progressFor(activeIndex)}%` }}
+            transition={{ type: 'spring', stiffness: 190, damping: 24 }}
+          />
+        </div>
+
+        <div className="sajiin-demo-stages">
+          {orderStages.map((stage, index) => {
+            const StageIcon = stage.icon;
+            const state = index < activeIndex ? 'done' : index === activeIndex ? 'active' : 'pending';
+            return (
+              <div className={`sajiin-stage is-${state}`} key={stage.label}>
+                <span className="sajiin-stage-icon"><StageIcon size={20} strokeWidth={1.8} /></span>
+                <span className="sajiin-stage-copy">
+                  <strong>{stage.label}</strong>
+                  <small>{stage.detail}</small>
+                </span>
+                <span className="sajiin-stage-meta">
+                  {state === 'done' ? <Check size={14} /> : state === 'active' ? <Clock3 size={14} /> : null}
+                  {stage.time}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="sajiin-demo-status" aria-live="polite">
+          <span className="sajiin-demo-typing">{liveStatus[activeIndex]}</span>
+        </p>
       </div>
-      <a href="#catalog" className="home-scroll-hint inline-flex items-center gap-1">
-        Scroll untuk melihat menu <ArrowDown size={14} />
-      </a>
     </section>
   );
 }

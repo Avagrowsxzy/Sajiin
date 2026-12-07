@@ -361,4 +361,219 @@ describe('Menu & Category API Integration Tests', () => {
       expect(res.body.data.image_url).toBe('https://example.com/gambar.png');
     });
   });
+
+  describe('Featured Categories & GET /api/v1/menu/featured', () => {
+    let featuredCatA = 0;
+    let featuredCatB = 0;
+    let regularCat = 0;
+    let featuredMenuA = '';
+    let featuredMenuB = '';
+    let regularMenu = '';
+    let bestSellerCat = 0;
+    let regularItemCat = 0;
+
+    afterAll(async () => {
+      for (const id of [featuredMenuA, featuredMenuB, regularMenu]) {
+        if (id) {
+          await appPool.query('UPDATE menu_items SET is_available = 0 WHERE id = ?', [id]);
+        }
+      }
+      for (const cid of [featuredCatA, featuredCatB, regularCat, bestSellerCat, regularItemCat]) {
+        if (cid) {
+          await appPool.query('UPDATE categories SET is_featured = 0 WHERE id = ?', [cid]);
+        }
+      }
+    });
+
+    it('mengembalikan list kosong saat belum ada kategori featured', async () => {
+      await appPool.query('UPDATE categories SET is_featured = 0');
+      const res = await request(app).get('/api/v1/menu/featured?page=1&limit=8');
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual([]);
+      expect(res.body.meta.total).toBe(0);
+    });
+
+    it('admin dapat membuat kategori featured dan toggle status featured', async () => {
+      const resA = await request(app)
+        .post('/api/v1/admin/categories')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: `BestSeller_${Date.now()}`, is_featured: true });
+
+      expect(resA.status).toBe(201);
+      expect(resA.body.data.is_featured).toBe(true);
+      featuredCatA = resA.body.data.id;
+
+      const resB = await request(app)
+        .post('/api/v1/admin/categories')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: `Spesial_${Date.now()}` });
+
+      expect(resB.status).toBe(201);
+      expect(resB.body.data.is_featured).toBe(false);
+      featuredCatB = resB.body.data.id;
+
+      const toggleRes = await request(app)
+        .patch(`/api/v1/admin/categories/${featuredCatB}/feature`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ is_featured: true });
+
+      expect(toggleRes.status).toBe(200);
+      expect(toggleRes.body.data.is_featured).toBe(true);
+
+      const resReg = await request(app)
+        .post('/api/v1/admin/categories')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Best Seller' });
+      regularCat = resReg.body.data.id;
+
+      const bestSellerRes = await request(app)
+        .post('/api/v1/admin/categories')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: `Biasa_${Date.now()}` });
+      expect(bestSellerRes.status).toBe(201);
+      regularItemCat = bestSellerRes.body.data.id;
+      bestSellerCat = resReg.body.data.id;
+      regularCat = regularItemCat;
+    });
+
+    it('GET /menu/featured hanya mengembalikan menu dari kategori featured (multi-kategori) tanpa created_by', async () => {
+      const mA = await request(app)
+        .post('/api/v1/admin/menu')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          category_id: regularCat,
+          additional_category_ids: [bestSellerCat],
+          name: `Featured A ${Date.now()}`,
+          price: 20000,
+          stock: 10,
+          is_available: true,
+        });
+      featuredMenuA = mA.body.data.id;
+      expect(mA.body.data.category_ids).toEqual(expect.arrayContaining([regularCat, bestSellerCat]));
+
+      const filteredBestSeller = await request(app)
+        .get('/api/v1/menu')
+        .query({ category_id: bestSellerCat, page: 1, limit: 10 });
+      expect(filteredBestSeller.status).toBe(200);
+      expect(filteredBestSeller.body.data.map((item: { id: string }) => item.id)).toContain(featuredMenuA);
+
+      const invalidAdditional = await request(app)
+        .post('/api/v1/admin/menu')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          category_id: regularCat,
+          additional_category_ids: [featuredCatA],
+          name: `Invalid additional ${Date.now()}`,
+          price: 12000,
+          stock: 3,
+        });
+      expect(invalidAdditional.status).toBe(400);
+      expect(invalidAdditional.body.error.code).toBe('INVALID_ADDITIONAL_CATEGORY');
+
+      const mB = await request(app)
+        .post('/api/v1/admin/menu')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          category_id: featuredCatB,
+          name: `Featured B ${Date.now()}`,
+          price: 25000,
+          stock: 5,
+          is_available: true,
+        });
+      featuredMenuB = mB.body.data.id;
+
+      const mReg = await request(app)
+        .post('/api/v1/admin/menu')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          category_id: regularCat,
+          name: `Regular ${Date.now()}`,
+          price: 15000,
+          stock: 5,
+          is_available: true,
+        });
+      regularMenu = mReg.body.data.id;
+
+      const res = await request(app).get('/api/v1/menu/featured?page=1&limit=8');
+      expect(res.status).toBe(200);
+
+      const returnedIds = res.body.data.map((item: { id: string }) => item.id);
+      expect(returnedIds).toContain(featuredMenuA);
+      expect(returnedIds).toContain(featuredMenuB);
+      expect(returnedIds).not.toContain(regularMenu);
+      for (const item of res.body.data) {
+        expect(item.created_by).toBeUndefined();
+      }
+
+      // Nonaktifkan featured pada kategori B
+      const offRes = await request(app)
+        .patch(`/api/v1/admin/categories/${featuredCatB}/feature`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ is_featured: false });
+      expect(offRes.status).toBe(200);
+      expect(offRes.body.data.is_featured).toBe(false);
+
+      const resAfter = await request(app).get('/api/v1/menu/featured?page=1&limit=8');
+      const idsAfter = resAfter.body.data.map((item: { id: string }) => item.id);
+      expect(idsAfter).toContain(featuredMenuA);
+      expect(idsAfter).not.toContain(featuredMenuB);
+    });
+
+    it('menolak menjadikan Best Seller kategori utama', async () => {
+      const res = await request(app)
+        .post('/api/v1/admin/menu')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          category_id: bestSellerCat,
+          name: `Best Seller primary ${Date.now()}`,
+          price: 10000,
+          stock: 1,
+        });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('INVALID_PRIMARY_CATEGORY');
+    });
+
+    it('Best Seller tetap featured agar kategori tambahan tidak kehilangan carousel', async () => {
+      const res = await request(app)
+        .patch(`/api/v1/admin/categories/${bestSellerCat}/feature`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ is_featured: false });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('BEST_SELLER_MUST_BE_FEATURED');
+    });
+
+    it('mengganti kategori Best Seller tambahan melalui PATCH dan filter tetap cocok', async () => {
+      const update = await request(app)
+        .patch(`/api/v1/admin/menu/${featuredMenuB}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ category_id: regularCat, additional_category_ids: [bestSellerCat] });
+      expect(update.status).toBe(200);
+      expect(update.body.data.category_id).toBe(regularCat);
+      expect(update.body.data.category_ids).toEqual(expect.arrayContaining([regularCat, bestSellerCat]));
+
+      const filtered = await request(app)
+        .get('/api/v1/menu')
+        .query({ category_id: bestSellerCat, page: 1, limit: 10 });
+      expect(filtered.body.data.map((item: { id: string }) => item.id)).toContain(featuredMenuB);
+    });
+
+    it('menolak toggle feature tanpa autentikasi atau ID tidak valid', async () => {
+      const unauth = await request(app)
+        .patch(`/api/v1/admin/categories/${featuredCatA}/feature`)
+        .send({ is_featured: false });
+      expect(unauth.status).toBe(401);
+
+      const badId = await request(app)
+        .patch('/api/v1/admin/categories/0/feature')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ is_featured: false });
+      expect(badId.status).toBe(400);
+
+      const missing = await request(app)
+        .patch('/api/v1/admin/categories/999999/feature')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ is_featured: true });
+      expect(missing.status).toBe(404);
+    });
+  });
 });

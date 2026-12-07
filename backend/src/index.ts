@@ -58,8 +58,6 @@ function isOriginAllowed(origin: string): boolean {
   ) {
     return true;
   }
-  // Terowongan pengembangan Microsoft Dev Tunnels (HTTPS, domain terkontrol).
-  if (/^https:\/\/[a-z0-9-]+\.(asse\.)?devtunnels\.ms$/.test(origin)) return true;
   return false;
 }
 
@@ -103,7 +101,7 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token, X-Requested-With');
     res.setHeader('Vary', 'Origin');
   }
 
@@ -197,7 +195,7 @@ async function startServer() {
     console.error(`[Server] Running on ${env.HOST}:${env.PORT} (${env.NODE_ENV})`);
   });
 
-  // Pembersihan otomatis pesanan kedaluwarsa (> 5 menit) setiap 30 detik
+  // Pembersihan otomatis pesanan kedaluwarsa (> 20 menit) setiap 30 detik
   setInterval(() => {
     orderService.cancelExpiredOrders().catch((err) => {
       console.error('[AUTO_CANCEL_INTERVAL_ERROR]', err);

@@ -7,9 +7,10 @@ export function KasirLayout() {
     <RoleShell
       roleLabel="Kasir"
       accent="kasir"
+      kasirModern
       notificationPrefix="/kasir/orders"
       navItems={[
-        { to: '/kasir/dashboard', label: 'Dashboard Operasional', icon: <LayoutDashboard size={18} /> },
+        { to: '/kasir/dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} /> },
         { to: '/kasir/orders', label: 'Pesanan', icon: <ClipboardList size={18} /> },
         { to: '/kasir/payments', label: 'Pembayaran', icon: <CreditCard size={18} /> },
         { to: '/kasir/customers', label: 'Daftar Pelanggan', icon: <UserPlus size={18} /> },

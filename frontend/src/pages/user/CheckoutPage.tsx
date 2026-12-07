@@ -114,7 +114,7 @@ export function CheckoutPage() {
               <div className="payment-instructions-box">
                 <strong>Informasi Pembayaran Transfer</strong>
                 <p>Nomor rekening bank tujuan dan instruksi pembayaran akan ditampilkan di halaman detail pesanan setelah pesanan dibuat.</p>
-                <small>Batas waktu transfer dan unggah bukti adalah 5 menit setelah pesanan dibuat.</small>
+                <small>Pesanan yang belum divalidasi akan dibatalkan otomatis setelah 20 menit.</small>
               </div>
             )}
           </Card>

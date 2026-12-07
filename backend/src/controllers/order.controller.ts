@@ -14,7 +14,7 @@ const checkoutSchema = z.object({
     .refine((v) => !/[<>]/.test(v), 'Catatan tidak boleh mengandung karakter < atau >')
     .optional()
     .nullable(),
-  payment_method: z.enum(['transfer', 'tunai']).optional(),
+  payment_method: z.enum(['transfer', 'tunai']),
 });
 
 const updateStatusSchema = z.object({

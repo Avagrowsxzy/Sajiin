@@ -210,45 +210,44 @@ export function AdminUsersPage() {
       ) : (
         <Card>
           <div className="table-wrapper">
-            <table className="table">
+            <table className="table table--stack">
               <thead>
                 <tr>
-                  <th>Nama</th>
-                  <th>Username</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>Terdaftar</th>
-                  <th>Aksi</th>
+                  <th scope="col">Nama</th>
+                  <th scope="col">Username</th>
+                  <th scope="col">Role</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Terdaftar</th>
+                  <th scope="col">Aksi</th>
                 </tr>
               </thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id}>
-                    <td>
+                    <td data-label="Nama">
                       <strong>{u.full_name}</strong>
                     </td>
-                    <td style={{ fontSize: '0.85rem' }}>@{u.username}</td>
-                    <td>
+                    <td style={{ fontSize: '0.85rem' }} data-label="Username">@{u.username}</td>
+                    <td data-label="Role">
                       <span className={`role-label role-${u.role_name}`}>
                         {u.role_name === 'admin' ? 'Admin' : u.role_name === 'kasir' ? 'Kasir' : 'User'}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <div className="account-status">
                         <span className={`account-status-dot ${u.is_active ? 'active' : 'inactive'}`} />
                         <span>{u.is_active ? 'Aktif' : 'Nonaktif'}</span>
                         {isLocked(u) && <span className="account-locked">Terkunci</span>}
                       </div>
                     </td>
-                    <td style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>{formatDate(u.created_at)}</td>
-                    <td>
+                    <td style={{ fontSize: '0.85rem', color: 'var(--muted)' }} data-label="Terdaftar">{formatDate(u.created_at)}</td>
+                    <td data-label="Aksi">
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                         {u.username.endsWith('@removed.local') ? (
                           <span className="account-anonymized">Dianonimkan</span>
                         ) : (
                           <button
-                            className="btn btn-secondary"
-                            style={{ padding: '4px 8px', fontSize: '0.75rem' }}
+                            className="btn btn-secondary btn-sm"
                             onClick={() => setStatusTarget({ user: u, activate: !u.is_active })}
                           >
                             {u.is_active ? 'Nonaktifkan' : 'Aktifkan'}
@@ -257,8 +256,7 @@ export function AdminUsersPage() {
 
                         {isLocked(u) && (
                           <button
-                            className="btn btn-secondary"
-                            style={{ padding: '4px 8px', fontSize: '0.75rem' }}
+                            className="btn btn-secondary btn-sm"
                             onClick={() => setUnlockTarget(u)}
                           >
                             Buka Kunci
@@ -266,8 +264,7 @@ export function AdminUsersPage() {
                         )}
 
                         <button
-                          className="btn btn-secondary"
-                          style={{ padding: '4px 8px', fontSize: '0.75rem' }}
+                          className="btn btn-secondary btn-sm"
                           onClick={() => openRoleModal(u)}
                         >
                           Ubah Role
@@ -328,7 +325,7 @@ export function AdminUsersPage() {
                 style={{
                   padding: '16px',
                   background: 'rgba(34, 197, 94, 0.1)',
-                  border: '1px solid #22c55e',
+                  border: '1px solid var(--success)',
                   borderRadius: 'var(--radius)',
                   marginBottom: '16px',
                 }}
@@ -338,7 +335,7 @@ export function AdminUsersPage() {
                 </p>
                 <p style={{ margin: '0 0 8px 0', fontSize: '0.9rem' }}>
                   Password Sementara:{' '}
-                  <strong style={{ fontSize: '1.25rem', color: '#15803d', letterSpacing: '0.5px' }}>
+                  <strong style={{ fontSize: '1.25rem', color: 'var(--success)', letterSpacing: '0.5px' }}>
                     {createdUserSuccess.tempPass}
                   </strong>
                 </p>
@@ -457,35 +454,35 @@ export function AdminUsersPage() {
                 marginTop: '14px',
                 padding: '12px',
                 borderRadius: 'var(--radius)',
-                background: meetsAdminCompliance ? '#ecfdf5' : '#fef2f2',
-                border: `1px solid ${meetsAdminCompliance ? '#a7f3d0' : '#fecaca'}`,
+                background: meetsAdminCompliance ? 'color-mix(in srgb, var(--success) 10%, var(--surface))' : 'color-mix(in srgb, var(--danger) 8%, var(--surface))',
+                border: `1px solid ${meetsAdminCompliance ? 'color-mix(in srgb, var(--success) 30%, var(--surface))' : 'color-mix(in srgb, var(--danger) 28%, var(--surface))'}`,
                 fontSize: '0.82rem',
               }}
             >
-              <strong style={{ display: 'block', marginBottom: '6px', color: meetsAdminCompliance ? '#065f46' : '#991b1b' }}>
+              <strong style={{ display: 'block', marginBottom: '6px', color: meetsAdminCompliance ? 'var(--success)' : 'var(--danger)' }}>
                 Pengecekan Standar Akun Kasir / Admin:
               </strong>
               {criteriaLoading ? (
-                <div style={{ color: '#666' }}>Memuat kriteria...</div>
+                <div style={{ color: 'var(--muted)' }}>Memuat kriteria...</div>
               ) : roleCriteria ? (
                 <>
-                  <div style={{ color: roleCriteria.has_mfa_pin ? '#15803d' : '#b91c1c', marginBottom: '4px' }}>
+                  <div style={{ color: roleCriteria.has_mfa_pin ? 'var(--success)' : 'var(--danger)', marginBottom: '4px' }}>
                     {roleCriteria.has_mfa_pin ? '✓' : '✗'} PIN MFA 6 digit aktif
                   </div>
-                  <div style={{ color: roleCriteria.has_security_answers ? '#15803d' : '#b91c1c', marginBottom: '4px' }}>
+                  <div style={{ color: roleCriteria.has_security_answers ? 'var(--success)' : 'var(--danger)', marginBottom: '4px' }}>
                     {roleCriteria.has_security_answers ? '✓' : '✗'} Pertanyaan keamanan sudah dijawab
                   </div>
-                  <div style={{ color: roleCriteria.password_admin_compliant ? '#15803d' : '#b91c1c' }}>
+                  <div style={{ color: roleCriteria.password_admin_compliant ? 'var(--success)' : 'var(--danger)' }}>
                     {roleCriteria.password_admin_compliant ? '✓' : '✗'} Password minimal 15 karakter (huruf besar, kecil, angka, simbol)
                   </div>
                   {!meetsAdminCompliance && (
-                    <p style={{ margin: '8px 0 0', color: '#991b1b', fontSize: '0.78rem' }}>
+                    <p style={{ margin: '8px 0 0', color: 'var(--danger)', fontSize: '0.78rem' }}>
                       Pengguna harus login ke akunnya dan memenuhi semua kriteria di atas melalui menu Profil sebelum dapat diberi role Kasir atau Admin.
                     </p>
                   )}
                 </>
               ) : (
-                <div style={{ color: '#666' }}>Gagal memuat kriteria</div>
+                <div style={{ color: 'var(--muted)' }}>Gagal memuat kriteria</div>
               )}
             </div>
           )}

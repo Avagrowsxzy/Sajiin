@@ -13,7 +13,7 @@ export interface User {
 
 export interface AuthTokens {
   access_token: string;
-  refresh_token: string;
+  expires_in: number;
 }
 
 export interface LoginResponse {
@@ -54,12 +54,14 @@ export interface PaginatedResponse<T> {
 export interface Category {
   id: number;
   name: string;
+  is_featured: boolean;
 }
 
 export interface MenuItem {
   id: string;
   category_id: number;
   category_name: string;
+  category_ids: number[];
   name: string;
   description: string | null;
   price: number;

@@ -1,17 +1,39 @@
 import { ButtonHTMLAttributes, ReactNode } from 'react';
 import { cn } from '../lib/utils';
 
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+type ButtonSize = 'sm' | 'md' | 'lg';
+
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  variant?: ButtonVariant;
+  /** Opsional. Kalau tidak diisi, tidak ada kelas ukuran yang ditambahkan. */
+  size?: ButtonSize;
   loading?: boolean;
   children: ReactNode;
 }
 
-export function Button({ variant = 'primary', loading = false, disabled, children, className, ...props }: ButtonProps) {
+export function Button({
+  variant = 'primary',
+  size,
+  loading = false,
+  disabled,
+  children,
+  className,
+  type = 'button',
+  ...props
+}: ButtonProps) {
   return (
     <button
-      className={cn('btn', `btn-${variant === 'ghost' ? 'secondary' : variant}`, 'ui-button', className)}
+      type={type}
+      className={cn(
+        'btn',
+        `btn-${variant === 'ghost' ? 'secondary' : variant}`,
+        size ? `btn-${size}` : '',
+        'ui-button',
+        className,
+      )}
       disabled={disabled || loading}
+      aria-busy={loading || undefined}
       {...props}
     >
       {loading && <span className="spinner" aria-hidden="true" />}

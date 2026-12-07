@@ -64,6 +64,14 @@ export const authRateLimiter = createRateLimiter({
   message: 'Terlalu banyak percobaan autentikasi. Silakan coba lagi dalam 1 menit.',
 });
 
+// Rate limit khusus penyegaran sesi: dipanggil tiap muat-ulang halaman (bootstrap), jadi
+// kuotanya dipisah dari authRateLimiter (5/menit) agar refresh tidak menghabiskan jatah login.
+export const refreshRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: 'Terlalu banyak penyegaran sesi. Silakan coba lagi sebentar lagi.',
+});
+
 // Rate limit untuk endpoint publik (mis. katalog menu): 120 / menit
 export const publicRateLimiter = createRateLimiter({
   windowMs: 60 * 1000,

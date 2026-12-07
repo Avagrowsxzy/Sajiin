@@ -5,6 +5,7 @@ import { Input } from '../Input';
 import { PasswordStrengthMeter } from '../PasswordStrengthMeter';
 import { Eye, EyeOff, ArrowRight } from 'lucide-react';
 import type { AuthFlow } from '../../hooks/useAuthFlow';
+import { Logo } from '../Logo';
 
 interface AuthFlowContentProps {
   flow: AuthFlow;
@@ -54,7 +55,9 @@ export function AuthFlowContent({ flow, variant = 'customer' }: AuthFlowContentP
 
   return (
     <>
-      <div className="auth-modal-mark">S</div>
+      <div className="auth-modal-mark auth-modal-mark-logo">
+        <Logo size={44} />
+      </div>
       <span className="ui-eyebrow">{variant === 'staff' ? 'PORTAL STAFF' : 'SAJIIN ACCOUNT'}</span>
 
       {mode === 'mfa' && (

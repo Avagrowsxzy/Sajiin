@@ -20,6 +20,7 @@ const SENSITIVE_KEYS = new Set([
   'password_hash',
   'old_password',
   'new_password',
+  'temporary_password',
   'token',
   'token_hash',
   'mfa_secret',

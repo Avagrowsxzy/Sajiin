@@ -144,5 +144,11 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    preview: {
+      headers: {
+        'X-Frame-Options': 'DENY',
+        'Content-Security-Policy': "frame-ancestors 'none'",
+      },
+    },
   };
 });

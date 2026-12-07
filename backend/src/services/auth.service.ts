@@ -307,6 +307,17 @@ export class AuthService {
       };
     }
 
+    if (user.role_name === 'admin' || user.role_name === 'kasir') {
+      return { mfa_required: true, mfa_setup_required: true, mfa_token: signToken({
+        userId: user.id,
+        role: user.role_name as 'admin' | 'kasir',
+        username: user.username,
+        type: 'mfa',
+        jti: crypto.randomUUID(),
+        pv: passwordFingerprint(user.password_hash),
+      }, env.JWT_SECRET, 5 * 60) };
+    }
+
     // Tanpa MFA: sukses penuh, reset lockout per (IP + username) & counter kegagalan per-akun.
     await progressiveLockout.recordSuccess(input.ipAddress, user.username);
     await this.userRepo.resetFailedLogin(user.id);
@@ -476,22 +487,6 @@ export class AuthService {
   }
 
   /**
-   * Setup MFA TOTP (menghasilkan secret baru dan QR code)
-   */
-  async setupMfa(userId: string): Promise<{ secret: string; qr_code: string; uri: string }> {
-    const user = await this.userRepo.findById(userId);
-    if (!user) {
-      throw { status: 404, code: 'NOT_FOUND', message: 'Pengguna tidak ditemukan' };
-    }
-
-    return {
-      secret: '',
-      qr_code: '',
-      uri: '',
-    };
-  }
-
-  /**
    * Konfirmasi aktivasi MFA dengan memasukkan PIN 6 digit dan 3 jawaban pertanyaan keamanan
    */
   async confirmMfa(
@@ -648,14 +643,16 @@ export class AuthService {
    */
   async logout(rawRefreshToken: string, userId?: string, ipAddress?: string | null): Promise<void> {
     const tokenHash = hashToken(rawRefreshToken);
+    const token = await this.tokenRepo.findByTokenHash(tokenHash);
     await this.tokenRepo.revokeToken(tokenHash);
 
-    if (userId) {
+    const actorId = userId || token?.user_id;
+    if (actorId) {
       await writeAudit({
-        actorId: userId,
+        actorId,
         action: 'AUTH_LOGOUT',
         entity: 'users',
-        entity_id: userId,
+        entity_id: actorId,
         ipAddress,
       });
     }

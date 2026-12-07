@@ -22,20 +22,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Load user on mount if token exists
+    // Restore the short-lived access token from the HttpOnly refresh cookie.
   useEffect(() => {
     const loadUser = async () => {
-      if (apiClient.isAuthenticated()) {
-        try {
-          const response = await apiClient.get<{ data: User }>('/me');
+      // Tanpa penanda sesi, user anonim: lewati /me tanpa trafik (dan tanpa refresh) yang sia-sia.
+      if (!apiClient.hasSessionHint()) {
+        setLoading(false);
+        return;
+      }
+      try {
+        // Pemeriksaan sesi: 401 saat anonim itu wajar, jadi jangan paksa reload.
+        const response = await apiClient.get<{ data: User }>('/me', { skipAuthRedirect: true });
+        if (apiClient.isAuthenticated()) {
           setUser(response.data);
           
           // Set role attribute on body for CSS
           document.body.dataset.role = response.data.role_name;
-        } catch (error) {
-          console.error('Failed to load user:', error);
-          apiClient.clearTokens();
         }
+      } catch {
+        apiClient.clearTokens();
       }
       setLoading(false);
     };
@@ -63,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Normal login
     const loginData = data as LoginResponse;
-    apiClient.setTokens(loginData.tokens.access_token, loginData.tokens.refresh_token);
+    apiClient.setTokens(loginData.tokens.access_token);
     setUser(loginData.user);
     document.body.dataset.role = loginData.user.role_name;
 
@@ -78,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
 
     const loginData = response.data;
-    apiClient.setTokens(loginData.tokens.access_token, loginData.tokens.refresh_token);
+    apiClient.setTokens(loginData.tokens.access_token);
     setUser(loginData.user);
     document.body.dataset.role = loginData.user.role_name;
 
@@ -90,14 +95,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     code: string,
     securityAnswers: [string, string, string]
   ): Promise<LoginResponse> => {
-    const response = await apiClient.post<{ data: LoginResponse }>(
+    const response = await apiClient.post<{ data: { user: User; tokens?: LoginResponse['tokens'] } }>(
       '/auth/mfa/confirm',
       { mfa_token: mfaToken, code, security_answers: securityAnswers },
       { skipAuth: true }
     );
 
-    const loginData = response.data;
-    apiClient.setTokens(loginData.tokens.access_token, loginData.tokens.refresh_token);
+    const result = response.data;
+    if (!result.tokens) throw new Error('Sesi login tidak diterbitkan setelah aktivasi PIN');
+    const loginData: LoginResponse = { user: result.user, tokens: result.tokens };
+    apiClient.setTokens(loginData.tokens.access_token);
     setUser(loginData.user);
     document.body.dataset.role = loginData.user.role_name;
 

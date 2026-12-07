@@ -1,12 +1,13 @@
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { useCart } from '../hooks/useCart';
 import { ResizableNavbar } from '../components/ui/ResizableNavbar';
 import { Button } from '../components/Button';
 import { AuthModal } from '../components/ui/AuthModal';
-import { BottomMenu } from '../components/ui/BottomMenu';
-import { ClipboardList, Menu as MenuIcon, ShoppingBasket, UserRound } from 'lucide-react';
+import { Logo } from '../components/Logo';
+import { ShoppingBasket } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
 
 export function PublicLayout() {
   const { user } = useAuth();
@@ -55,24 +56,41 @@ export function PublicLayout() {
 
 export function UserLayout() {
   const { itemCount } = useCart();
+  const location = useLocation();
+  const reduceMotion = useReducedMotion();
+
+  const navItems = [
+    { to: '/menu', label: 'Menu' },
+    { to: '/orders', label: 'Pesanan' },
+    { to: '/profile', label: 'Profil' },
+  ];
 
   return (
     <div className="buyer-shell">
+      <header className="buyer-topbar">
+        <Link className="buyer-brand" to="/menu" aria-label="Sajiin, kembali ke menu">
+          <span className="buyer-brand-mark"><Logo size={36} /></span>
+          <span><strong>Sajiin</strong><small>Pesan, ambil, nikmati.</small></span>
+        </Link>
+        <nav className="buyer-topnav" aria-label="Navigasi utama">
+          {navItems.map((item) => {
+            const active = location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+            return <Link key={item.to} to={item.to} aria-current={active ? 'page' : undefined}>{item.label}</Link>;
+          })}
+        </nav>
+        <motion.div
+          className="buyer-cart-tray"
+          animate={reduceMotion ? undefined : { scale: itemCount ? [1, 1.07, 1] : 1 }}
+          transition={{ duration: 0.28 }}
+        >
+          <Link to="/cart" aria-label={`Keranjang, ${itemCount} item`}>
+            <ShoppingBasket size={18} aria-hidden="true" />
+            <span>Keranjang</span>
+            {itemCount > 0 && <b>{itemCount > 9 ? '9+' : itemCount}</b>}
+          </Link>
+        </motion.div>
+      </header>
       <main className="buyer-main"><Outlet /></main>
-      <BottomMenu
-        items={[
-          { to: '/menu', label: 'Menu', icon: <MenuIcon size={19} /> },
-          { to: '/cart', label: 'Keranjang', icon: <ShoppingBasket size={19} />, badge: itemCount },
-          { to: '/orders', label: 'Pesanan', icon: <ClipboardList size={19} /> },
-          {
-            to: '/profile',
-            label: 'Profil',
-            icon: (
-              <UserRound size={19} />
-            ),
-          },
-        ]}
-      />
     </div>
   );
 }
