@@ -92,6 +92,26 @@ function staffEntryPlugin(staffLoginPath: string): Plugin {
   };
 }
 
+function denySensitivePathPlugin(): Plugin {
+  const sensitivePath = /(?:^|\/)(?:\.env(?:\..*)?|\.git(?:\/.*)?|[^/]+\.(?:pem|key|crt|p12))$/i;
+  const attach = (middlewares: MiddlewareServer) => {
+    middlewares.use((req, res, next) => {
+      if (sensitivePath.test(normalizePathname((req.url || '/').split('?')[0]))) {
+        res.statusCode = 404;
+        res.end('Not Found');
+        return;
+      }
+      next();
+    });
+  };
+
+  return {
+    name: 'sajiin-deny-sensitive-paths',
+    configureServer(server) { attach(server.middlewares); },
+    configurePreviewServer(server) { attach(server.middlewares); },
+  };
+}
+
 function normalizeStaffPath(raw: string | undefined): string {
   const value = (raw || '/staff/login').trim();
   if (!value.startsWith('/')) {
@@ -108,7 +128,7 @@ export default defineConfig(({ mode }) => {
   const staffLoginPath = normalizeStaffPath(env.STAFF_LOGIN_PATH || process.env.STAFF_LOGIN_PATH);
 
   return {
-    plugins: [react(), staffEntryPlugin(staffLoginPath)],
+    plugins: [react(), denySensitivePathPlugin(), staffEntryPlugin(staffLoginPath)],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),

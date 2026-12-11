@@ -77,8 +77,13 @@ export class OrderController {
       }
 
       const parsed = orderQuerySchema.safeParse(req.query);
-      const page = parsed.success ? parsed.data.page : 1;
-      const limit = parsed.success ? parsed.data.limit : 20;
+      if (!parsed.success) {
+        res.status(400).json({
+          error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message || 'Query tidak valid' },
+        });
+        return;
+      }
+      const { page, limit } = parsed.data;
 
       const result = await orderService.getUserOrders(
         { userId: req.user.userId, role: req.user.role },

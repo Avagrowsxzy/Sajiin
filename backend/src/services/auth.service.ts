@@ -666,6 +666,7 @@ export class AuthService {
 
     const actorId = userId || token?.user_id;
     if (actorId) {
+      await this.userRepo.incrementAccessTokenVersion(actorId);
       await writeAudit({
         actorId,
         action: 'AUTH_LOGOUT',
@@ -907,6 +908,7 @@ export class AuthService {
       type: 'access',
       // Ikat access token ke versi password saat ini (Finding N6).
       pv: passwordFingerprint(user.password_hash),
+      sv: user.access_token_version,
     };
 
     // 15 menit access token (PROJECT.md)

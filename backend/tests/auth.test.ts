@@ -381,12 +381,13 @@ describe('Auth API Integration Tests', () => {
   });
 
   describe('POST /api/v1/auth/logout', () => {
-    it('harus mencabut refresh token saat logout', async () => {
+    it('harus mencabut refresh dan access token saat logout', async () => {
       const login = await request(app).post('/api/v1/auth/login').send({ username: testUsername, password: 'BrandNewPassword123!' });
       const activeSession = session(login);
+      const activeAccessToken = login.body.data.tokens.access_token;
       const res = await request(app)
         .post('/api/v1/auth/logout')
-        .set('Authorization', `Bearer ${accessToken}`)
+        .set('Authorization', `Bearer ${activeAccessToken}`)
         .set('Cookie', activeSession.cookie)
         .set('X-CSRF-Token', activeSession.csrf);
 
@@ -396,6 +397,14 @@ describe('Auth API Integration Tests', () => {
       const refreshRes = await request(app).post('/api/v1/auth/refresh')
         .set('Cookie', activeSession.cookie).set('X-CSRF-Token', activeSession.csrf);
       expect(refreshRes.status).toBe(401);
+
+      const accessRes = await request(app)
+        .get('/api/v1/me')
+        .set('Authorization', `Bearer ${activeAccessToken}`);
+      expect(accessRes.status).toBe(401);
+
+      const nextLogin = await request(app).post('/api/v1/auth/login').send({ username: testUsername, password: 'BrandNewPassword123!' });
+      accessToken = nextLogin.body.data.tokens.access_token;
     });
   });
 

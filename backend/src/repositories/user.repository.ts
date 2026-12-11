@@ -12,6 +12,7 @@ export interface UserEntity {
   username: string;
   phone: string | null;
   password_hash: string;
+  access_token_version: number;
   mfa_secret: string | null;
   security_pin_hash: string | null;
   security_answers_hash: string | null;
@@ -31,6 +32,7 @@ export type SafeUser = Omit<
   | 'security_answers_hash'
   | 'failed_login_count'
   | 'password_admin_compliant'
+  | 'access_token_version'
 > & {
   has_mfa: boolean;
 };
@@ -70,6 +72,14 @@ export class UserRepository {
 
     if (rows.length === 0) return null;
     return this.mapToEntity(rows[0]);
+  }
+
+  async incrementAccessTokenVersion(userId: string, conn?: mysql.Connection): Promise<void> {
+    const executor = conn || this.pool;
+    await executor.query(
+      'UPDATE users SET access_token_version = access_token_version + 1 WHERE id = ?',
+      [userId]
+    );
   }
 
   /**
@@ -280,6 +290,7 @@ export class UserRepository {
       username: row.username,
       phone: decryptField(row.phone),
       password_hash: row.password_hash,
+      access_token_version: Number(row.access_token_version) || 0,
       mfa_secret: decryptField(row.mfa_secret),
       security_pin_hash: row.security_pin_hash || null,
       security_answers_hash: row.security_answers_hash || null,

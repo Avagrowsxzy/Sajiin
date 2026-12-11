@@ -91,6 +91,8 @@ export interface TokenPayload {
   jti?: string;
   /** Sidik jari password saat token diterbitkan; guna mencabut access token lama setelah ganti sandi. */
   pv?: string;
+  /** Versi sesi saat token diterbitkan; berubah saat logout untuk mencabut access token segera. */
+  sv?: number;
 }
 
 /**
@@ -123,7 +125,7 @@ export async function authenticate(
 
     // Verifikasi user masih aktif dan belum terkunci di database
     const [rows] = await appPool.query<mysql.RowDataPacket[]>(
-      'SELECT is_active, role_id, locked_until, password_hash FROM users WHERE id = ?',
+      'SELECT is_active, role_id, locked_until, password_hash, access_token_version FROM users WHERE id = ?',
       [decoded.userId]
     );
 
@@ -145,6 +147,14 @@ export async function authenticate(
     // Access token terikat pada versi password: token lama gugur setelah ganti/reset password (Finding N6).
     // Token legacy tanpa `pv` tetap diterima demi kompatibilitas transisi (kedaluwarsa <= 15 menit).
     if (decoded.pv && decoded.pv !== passwordFingerprint(userRow.password_hash)) {
+      res.status(401).json({
+        error: { code: 'UNAUTHORIZED', message: 'Token tidak valid' },
+      });
+      return;
+    }
+
+    // Token legacy tanpa `sv` tetap diterima selama masa transisi (maksimal umur token 15 menit).
+    if (decoded.sv !== undefined && decoded.sv !== Number(userRow.access_token_version)) {
       res.status(401).json({
         error: { code: 'UNAUTHORIZED', message: 'Token tidak valid' },
       });

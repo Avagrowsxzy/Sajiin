@@ -31,7 +31,7 @@
 - Lockout pemulihan (lupa password) memakai namespace `recovery:` yang **terpisah** dari lockout login, sehingga percobaan pemulihan gagal tidak bisa mengunci akun untuk login (anti-DoS, Finding N1).
 - MFA PIN: kesalahan PIN ikut menghitung lockout per-akun dan per (IP+username). Counter kegagalan **tidak** direset saat password benar selama MFA belum terverifikasi; reset hanya terjadi setelah PIN benar, sehingga penyerang yang mengetahui password tidak dapat mereset hitungan untuk brute-force PIN (Finding N2).
 - `mfa_token` bersifat sekali pakai: setiap `mfa_token` membawa `jti` unik dan pemakaian kedua (replay) ditolak `401 INVALID_MFA_TOKEN` (Finding N3).
-- Access token terikat pada versi password lewat klaim `pv` (sidik jari `password_hash`); token lama langsung gugur setelah password diganti/direset tanpa perlu menunggu kedaluwarsa (Finding N6). Token legacy tanpa `pv` tetap diterima demi transisi.
+  - Access token terikat pada versi password lewat klaim `pv` (sidik jari `password_hash`) dan versi sesi `sv`; token lama langsung gugur setelah password diganti/direset maupun logout tanpa perlu menunggu kedaluwarsa. Token legacy tanpa `pv`/`sv` tetap diterima maksimal selama umur access token (15 menit) demi transisi.
 - Field internal pengguna (`failed_login_count`, `password_admin_compliant`) tidak diikutkan pada respons `SafeUser` publik (Finding N9).
 - Penghitungan kegagalan login bersifat atomik di database (`failed_login_count = failed_login_count + 1`), akurat meski ada request paralel (Finding N12).
 - Jumlah item keranjang dibatasi 0–999 (`400 INVALID_QUANTITY` di luar itu) untuk mencegah overflow integer (Finding N8).
