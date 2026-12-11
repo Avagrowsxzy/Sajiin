@@ -15,6 +15,7 @@ coverage/
 # Data lokal/sensitif (JANGAN pernah di-commit)
 backups/
 backup/
+Monitor Hasil Praktikum*.pdf
 backend/uploads/
 
 # Sertifikat SSL/TLS database (JANGAN pernah di-commit)
