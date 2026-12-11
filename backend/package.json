@@ -22,7 +22,8 @@
     "migrate:phone-hashes": "npx ts-node --esm scripts/migrate-phone-hashes.ts",
     "backup:db": "bash ../scripts/backup-db.sh",
     "restore:db": "bash ../scripts/restore-db.sh",
-    "recover:db": "bash ../scripts/recover-db.sh"
+    "recover:db": "bash ../scripts/recover-db.sh",
+    "unlock:user": "npx ts-node --esm scripts/unlock-user.ts"
   },
   "keywords": [
     "foodorder",

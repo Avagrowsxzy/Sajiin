@@ -127,6 +127,17 @@ npm run recover:db -- /path/ke/backup.sql.enc
 
 Perintah meminta password root DB untuk membuat ulang database dan mengimpor snapshot. Hanya backup baru yang dibuat setelah fitur ini diperbarui yang memuat `CREATE DATABASE`; buat snapshot manual baru sebelum menguji skenario `DROP DATABASE`.
 
+## Admin lockout & unlock darurat
+
+Akun `admin` yang login dari IP terpercaya (`admin_trusted_ips` di `system_settings`, default localhost `["127.0.0.1", "::1"]`) dikecualikan dari progressive lockout per (IP+username), sehingga pentest/debugging dari server tidak mengunci akun admin sendiri. Jika admin terkunci dari IP lain dan tidak bisa login web, gunakan CLI unlock darurat di terminal server:
+
+```bash
+cd backend
+npm run unlock:user -- admin@sajiin.local
+```
+
+Script mereset `login_attempts` dan `users.locked_until` instant, mencatat `ADMIN_UNLOCK_CLI` ke `audit_logs`. Production sebaiknya menambahkan IP bastion/VPN ke whitelist atau menggunakan MFA hardware token sebagai bypass alternatif.
+
 ## Akun development
 
 Jangan menyimpan password akun di repository. Akun admin dibuat oleh proses

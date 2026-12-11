@@ -130,20 +130,25 @@ export class AuthService {
    * progressive lockout per kombinasi (IP + Username), keduanya berbasis DB.
    */
   async login(input: LoginInput): Promise<LoginResult> {
-    // 0. Cek lockout per kombinasi IP + Username (disimpan di tabel login_attempts).
-    // Anti-enumerasi (Finding N5): status terkunci dikembalikan sebagai kredensial salah generik,
-    // sehingga penyerang tidak bisa membedakan akun nyata (terkunci) dari akun tak dikenal.
-    const targetedLock = await progressiveLockout.checkLockout(input.ipAddress, input.username);
-    if (targetedLock.isLocked) {
-      await hashPassword('dummy_password_timing_neutralizer');
-      throw {
-        status: 401,
-        code: 'INVALID_CREDENTIALS',
-        message: 'Username atau password salah',
-      };
-    }
-
     const user = await this.userRepo.findByUsername(input.username);
+    
+    // Whitelist IP localhost untuk admin (bypass lockout saat pentest/debugging dari server).
+    const isTrustedAdmin = await this.isTrustedAdminIP(input.ipAddress, user);
+    
+    if (!isTrustedAdmin) {
+      // 0. Cek lockout per kombinasi IP + Username (disimpan di tabel login_attempts).
+      // Anti-enumerasi (Finding N5): status terkunci dikembalikan sebagai kredensial salah generik,
+      // sehingga penyerang tidak bisa membedakan akun nyata (terkunci) dari akun tak dikenal.
+      const targetedLock = await progressiveLockout.checkLockout(input.ipAddress, input.username);
+      if (targetedLock.isLocked) {
+        await hashPassword('dummy_password_timing_neutralizer');
+        throw {
+          status: 401,
+          code: 'INVALID_CREDENTIALS',
+          message: 'Username atau password salah',
+        };
+      }
+    }
 
     // Jika pengguna tidak ditemukan atau password salah: respon identik (mencegah user enumeration)
     if (!user) {
@@ -174,8 +179,19 @@ export class AuthService {
     if (!isPasswordValid) {
       // Lockout per-akun (lintas IP) dengan durasi bertingkat.
       const accountLock = await this.userRepo.recordFailedLogin(user.id);
-      // Lockout per kombinasi (IP + username).
-      const lockResult = await progressiveLockout.recordFailure(input.ipAddress, user.username);
+      // Lockout per kombinasi (IP + username), skip jika admin dari IP terpercaya.
+      const lockResult = isTrustedAdmin
+        ? { isLocked: false, failedAttempts: 0 }
+        : await progressiveLockout.recordFailure(input.ipAddress, user.username);
+      
+      // Alert console jika admin brute-force terdeteksi (ponytail: ganti dengan webhook Slack production).
+      if (user.role_name === 'admin' && lockResult.failedAttempts >= 3) {
+        console.error('ALERT: Admin brute-force detected', {
+          username: user.username,
+          ip: input.ipAddress,
+          failedAttempts: lockResult.failedAttempts,
+        });
+      }
 
       if (accountLock.locked) {
         await writeAudit({
@@ -319,7 +335,9 @@ export class AuthService {
     }
 
     // Tanpa MFA: sukses penuh, reset lockout per (IP + username) & counter kegagalan per-akun.
-    await progressiveLockout.recordSuccess(input.ipAddress, user.username);
+    if (!isTrustedAdmin) {
+      await progressiveLockout.recordSuccess(input.ipAddress, user.username);
+    }
     await this.userRepo.resetFailedLogin(user.id);
 
     // Buat token akses & refresh token
@@ -852,6 +870,25 @@ export class AuthService {
       });
     } catch {
       // abaikan: notifikasi hanya informasi tambahan
+    }
+  }
+
+  /**
+   * Cek apakah IP dan role admin termasuk trusted (bypass lockout).
+   */
+  private async isTrustedAdminIP(ipAddress: string | null | undefined, user: UserEntity | null): Promise<boolean> {
+    if (!user || user.role_name !== 'admin') return false;
+    if (!ipAddress) return false;
+    
+    try {
+      const settingsRepo = new (await import('../repositories/settings.repository.js')).SettingsRepository();
+      const trustedIpsJson = await settingsRepo.get('admin_trusted_ips');
+      if (!trustedIpsJson) return false;
+      
+      const trustedIps: string[] = JSON.parse(trustedIpsJson);
+      return trustedIps.includes(ipAddress);
+    } catch {
+      return false;
     }
   }
 
